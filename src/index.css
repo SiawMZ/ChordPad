@@ -138,15 +138,9 @@ select { font-size: 14px; padding: 7px 8px; }
 
 /* Metronome (top right) */
 .metronome { display: inline-flex; gap: 3px; flex-shrink: 0; }
-.metro-main { display: inline-flex; align-items: flex-end; gap: 8px; padding: 3px 10px 8px !important; }
-.metro-leds { position: relative; display: inline-flex; gap: 5px; padding-top: 13px; }
-.metro-ball {
-  position: absolute; left: -3px; bottom: 11px; width: 6px; height: 6px; border-radius: 50%;
-  background: #fff; box-shadow: 0 0 6px var(--glow); pointer-events: none;
-}
-.metro-leds i { width: 9px; height: 9px; border-radius: 50%; background: var(--pad-edge); transition: background 60ms, box-shadow 60ms; }
-.metro-leds i.lit { background: var(--glow); box-shadow: 0 0 8px var(--glow); }
-.metro-leds i.one.lit { background: #fff; box-shadow: 0 0 10px #fff, 0 0 16px var(--glow); }
+.metro-main { display: inline-flex; align-items: center; gap: 9px; padding: 7px 10px !important; }
+.metro-leds { display: inline-flex; gap: 6px; }
+.metro-leds i { width: 11px; height: 11px; border-radius: 50%; background: var(--pad-edge); }
 .metro-main:not(.running) .metro-leds i.one { background: color-mix(in srgb, var(--glow) 35%, var(--pad-edge)); }
 .metro-bpm { font: 500 14px ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
 .metro-tap { font-size: 11px !important; letter-spacing: 0.08em; color: var(--muted); }

@@ -1,39 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
 import { metronomeRunning, onBeat, startMetronome, stopMetronome } from '../audio/engine'
 
-// Beat-light spacing in px (light 9 px + gap 5 px), used to place the ball.
-const STEP = 14
-const HALF = 4.5
+const OFF = [52, 54, 59] // the unlit light (--pad-edge)
+const rgb = (c: number[], a = 1) => `rgba(${c.map(Math.round).join(', ')}, ${a})`
+const mix = (a: number[], b: number[], t: number) => a.map((x, i) => x + (b[i] - x) * t)
+function hexToRgb(hex: string) {
+  const h = hex.trim().replace('#', '')
+  return h.length === 6 ? [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) : [56, 200, 240]
+}
 
 /**
- * Beat lights at the top right, with a ball that hops from light to light and lands
- * exactly on the next beat, so you can see it coming. Tap to start or stop; TAP sets
- * the tempo.
+ * Beat lights at the top right. On each beat its light flashes (white on beat 1) and
+ * fades, while the next light slowly brightens, getting brighter as its beat comes,
+ * so you can feel the next beat coming. Tap to start or stop; TAP sets the tempo.
  */
 export function Metronome({ bpm, beats, onTapTempo }: { bpm: number; beats: number; onTapTempo: () => void }) {
-  const [beat, setBeat] = useState(-1)
   const [on, setOn] = useState(metronomeRunning())
-  const ball = useRef<HTMLSpanElement>(null)
+  const leds = useRef<(HTMLElement | null)[]>([])
   const beatMs = useRef(60000 / bpm)
   beatMs.current = 60000 / bpm
 
   useEffect(() => {
     onBeat((b, n) => {
-      setBeat(b)
-      const el = ball.current
-      if (!el) return
-      if (b < 0) { el.getAnimations().forEach((a) => a.cancel()); return }
-      // Hop from this beat's light to the next one, landing as the next beat sounds.
-      const from = b * STEP + HALF
-      const to = ((b + 1) % n) * STEP + HALF
-      const lift = to < from ? -12 : -8 // a higher hop back to beat 1
-      el.getAnimations().forEach((a) => a.cancel())
-      // Rises slowing down, then falls speeding up, like a real bounce.
-      el.animate([
-        { transform: `translate(${from}px, 0)`, easing: 'ease-out' },
-        { transform: `translate(${(from + to) / 2}px, ${lift}px)`, easing: 'ease-in' },
-        { transform: `translate(${to}px, 0)` },
-      ], { duration: beatMs.current, fill: 'forwards' })
+      const all = leds.current.slice(0, n)
+      all.forEach((el) => el?.getAnimations().forEach((a) => a.cancel()))
+      if (b < 0) return
+      const now = all[b]
+      const next = all[(b + 1) % n]
+      // Colours are worked out here: animations can't blend CSS variables.
+      const glow = hexToRgb(getComputedStyle(now ?? document.body).getPropertyValue('--glow'))
+      const flash = b === 0 ? [255, 255, 255] : glow
+      // This beat: a full flash that fades over the beat.
+      now?.animate([
+        { backgroundColor: rgb(flash), boxShadow: `0 0 12px ${rgb(flash)}, 0 0 18px ${rgb(glow, 0.8)}`, transform: 'scale(1.25)' },
+        { backgroundColor: rgb(OFF), boxShadow: `0 0 0 ${rgb(glow, 0)}`, transform: 'scale(1)' },
+      ], { duration: beatMs.current * 0.9, easing: 'ease-out', fill: 'forwards' })
+      // The next beat: builds up slowly, then faster, ready to flash.
+      next?.animate([
+        { backgroundColor: rgb(OFF), boxShadow: `0 0 0 ${rgb(glow, 0)}` },
+        { backgroundColor: rgb(mix(OFF, glow, 0.5)), boxShadow: `0 0 6px ${rgb(glow, 0.45)}` },
+      ], { duration: beatMs.current, easing: 'ease-in', fill: 'forwards' })
     })
     return () => onBeat(null)
   }, [])
@@ -41,10 +47,9 @@ export function Metronome({ bpm, beats, onTapTempo }: { bpm: number; beats: numb
   return (
     <div className="metronome">
       <button className={`metro-main ${on ? 'running' : ''}`} aria-label={on ? 'Stop metronome' : 'Start metronome'}
-        onClick={() => { if (on) { stopMetronome(); setBeat(-1) } else startMetronome(); setOn(!on) }}>
+        onClick={() => { if (on) stopMetronome(); else startMetronome(); setOn(!on) }}>
         <span className="metro-leds" aria-hidden="true">
-          {Array.from({ length: beats }, (_, i) => <i key={i} className={`${i === 0 ? 'one' : ''} ${on && beat === i ? 'lit' : ''}`} />)}
-          {on && <span ref={ball} className="metro-ball" />}
+          {Array.from({ length: beats }, (_, i) => <i key={i} ref={(el) => { leds.current[i] = el }} className={i === 0 ? 'one' : ''} />)}
         </span>
         <span className="metro-bpm">{bpm}</span>
       </button>
