@@ -66,10 +66,12 @@ input { min-width: 0; }
 
 .side { display: grid; gap: 10px; align-content: center; justify-items: center; }
 .style-switch { width: 100%; }
+.tools { display: flex; gap: 4px; width: 100%; }
+.tools button { flex: 1; padding: 7px 6px; font-size: 14px; }
 .style-switch button { flex: 1; padding: 14px 8px; font-size: 16px; touch-action: none; }
 select { font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
 .joystick {
-  position: relative; width: min(46vh, 190px); aspect-ratio: 1; touch-action: none;
+  position: relative; width: min(38vh, 180px); aspect-ratio: 1; touch-action: none;
   border-radius: 50%; border: 1px solid var(--line); background: var(--card); user-select: none;
 }
 .joy-label { position: absolute; transform: translate(-50%, -50%); font-size: 12px; color: var(--muted); pointer-events: none; }
@@ -84,6 +86,7 @@ select { font: inherit; font-size: 14px; color: var(--ink); background: var(--ca
   .stage { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .pads { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .side { grid-template-columns: auto auto; align-items: center; }
+  .tools { grid-column: 1 / -1; }
   .style-switch { flex-direction: column; width: auto; }
   .style-switch button + button { border-left: 0; border-top: 1px solid var(--line); }
   .joystick { width: min(46vw, 200px); }

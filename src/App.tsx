@@ -142,10 +142,6 @@ export default function App() {
             <button aria-label="Faster" onClick={() => updateSong({ bpm: Math.min(200, song.bpm + 2) })}>+</button>
           </div>
         )}
-        <span className="spacer" />
-        <button className={editing ? 'on' : ''} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>
-        <button onClick={() => setPanel('settings')} aria-label="Sound settings">Sound</button>
-        <button onClick={stop}>Stop</button>
       </header>
 
       <div className="status">
@@ -169,6 +165,12 @@ export default function App() {
           )}
         </div>
         <div className="side">
+          {/* Kept beside the joystick so they are never pushed off-screen. */}
+          <div className="tools">
+            <button className={editing ? 'on' : ''} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>
+            <button onClick={() => setPanel('settings')}>Sound</button>
+            <button onClick={stop}>Stop</button>
+          </div>
           <Joystick onChange={onJoy} />
           {/* Switching keeps the current chord going in the new style. */}
           <div className="seg style-switch" role="group" aria-label="Play style">
