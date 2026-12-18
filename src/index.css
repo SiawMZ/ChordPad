@@ -207,3 +207,10 @@ form.row input { flex: 1; }
 .joy-row select { min-width: 0; }
 .small-btn { margin-top: 8px; font-size: 13px; padding: 4px 10px; justify-self: start; }
 .credit { margin-top: 16px; }
+.touch-test-pad { height: 170px; width: 100%; margin-top: 6px; }
+.touch-results { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.touch-results th, .touch-results td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); }
+.touch-results th { color: var(--muted); font-weight: 400; }
+.touch-results .level-2 td:last-child { color: #4fe08a; }
+.touch-results .level-1 td:last-child { color: #ffb020; }
+.touch-results .level-0 td:last-child { color: var(--muted); }

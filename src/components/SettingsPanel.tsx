@@ -12,12 +12,13 @@ const ARROW: Record<Direction, string> = {
 }
 
 /** Song set-up (key, time, tempo), sound details and the joystick. */
-export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter, prefs, onPrefs, onClose }: {
+export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter, onTouchTest, prefs, onPrefs, onClose }: {
   song: Song
   onChange: (patch: Partial<Song>) => void
   onTranspose: (semis: number) => void
   onOpenKey: () => void
   onMeter: (m: Meter) => void
+  onTouchTest: () => void
   prefs: Prefs
   onPrefs: (p: Partial<Prefs>) => void
   onClose: () => void
@@ -106,6 +107,12 @@ export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter,
       <div className="seg">
         <button className={!prefs.click ? 'on' : ''} onClick={() => onPrefs({ click: false })}>Lights only</button>
         <button className={prefs.click ? 'on' : ''} onClick={() => onPrefs({ click: true })}>Lights + click</button>
+      </div>
+
+      <p className="label">Tap strength (louder when you tap harder)</p>
+      <div className="row">
+        <button onClick={onTouchTest}>Touch strength test</button>
+        <span className="muted small">Checks what this phone can sense: tap softly 10 times, then hard 10 times.</span>
       </div>
 
       <h3 className="group-title">MIDI out (play through a laptop)</h3>

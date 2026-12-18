@@ -3,6 +3,7 @@ import { beatsPerBar, fingerUp, loadPiano, morphChord, playChord, playNote, setL
 import { goFullscreen } from './fullscreen'
 import { Knob } from './components/Knob'
 import { Metronome } from './components/Metronome'
+import { TouchTest } from './components/TouchTest'
 import { songFromLink } from './state/presets'
 import { setMidiOutput } from './audio/midi'
 import { DEFAULT_PATTERN, PATTERN_GROUPS, patternFits, patternLabel, type Pattern } from './audio/patterns'
@@ -24,7 +25,7 @@ import {
 // LED colours for sections, like the coloured pads on a hardware controller.
 const SECTION_COLORS = ['#38c8f0', '#5b7cff', '#ffb020', '#ff5aa0', '#4fe08a', '#a77bff', '#ff6a4f', '#2fd6b5']
 
-type Panel = null | 'songs' | 'key' | 'settings' | 'section' | { slot: number }
+type Panel = null | 'songs' | 'key' | 'settings' | 'section' | 'touchtest' | { slot: number }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number }
 
 export default function App() {
@@ -322,6 +323,7 @@ export default function App() {
           onChange={(p) => updateSong(p)}
           onTranspose={(n) => updateSong((s) => transposeSong(s, n))}
           onOpenKey={() => setPanel('key')}
+          onTouchTest={() => setPanel('touchtest')}
           onMeter={(meter) => updateSong((s) => ({
             ...s, meter,
             // Each time signature starts with the pattern that suits it best.
@@ -332,6 +334,7 @@ export default function App() {
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === 'touchtest' && <TouchTest onClose={() => setPanel('settings')} />}
       {panel === 'section' && (
         <SectionPanel
           section={sec}
