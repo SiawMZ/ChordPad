@@ -9,23 +9,34 @@ import { execFileSync } from 'node:child_process'
 const SONG = JSON.parse(readFileSync('songs/zanmei-zhiquan.json', 'utf8'))
 const OUT = 'recordings'
 const TMP = `${OUT}/tmp-video`
-const HUMAN_GAP = 350 // ms between taps when changing settings
 const BEAT = 60 / SONG.bpm * 1000
 
-// The 8 slots a player can set up for this song. D/A is played as D,
-// and B7 as Bm with the joystick pushed left (= B), since 10 chords do not fit.
-const SLOTS = ['D', 'A/C#', 'Bm', 'G', 'D/F#', 'Em', 'A7', 'F#m']
-const PLAY = { D: [0], 'A/C#': [1], Bm: [2], 'D/A': [0], G: [3], 'D/F#': [4], Em: [5], A7: [6], 'F#m': [7], B7: [2, 'left'] }
-const CHORD = {
-  D: { root: 2, quality: 'maj' }, 'A/C#': { root: 9, quality: 'maj', bass: 1 }, Bm: { root: 11, quality: 'm' },
-  G: { root: 7, quality: 'maj' }, 'D/F#': { root: 2, quality: 'maj', bass: 6 }, Em: { root: 4, quality: 'm' },
-  A7: { root: 9, quality: '7' }, 'F#m': { root: 6, quality: 'm' },
-}
+// How a player sets this song up: 5 sections, and joystick directions for the
+// extra chords, so every chord on the chart comes from 6 pads + the joystick.
+const C = (root, quality = 'maj') => ({ root, quality })
+const PADS = { D: C(2), A: C(9), Bm: C(11, 'm'), G: C(7), Em: C(4, 'm'), 'F#m': C(6, 'm') }
+const sec = (id, name, names, style, pattern, sound) => ({ id, name, chords: names.map((n) => PADS[n]), style, pattern, sound })
 const library = {
   currentId: 'zm',
-  songs: [{ id: 'zm', name: '赞美之泉', key: { tonic: 2, mode: 'major' }, chords: SLOTS.map((s) => CHORD[s]),
-    sound: 'layer', style: 'arpeggio', pattern: 'p15810', meter: '4/4', attack: 'soft', bpm: SONG.bpm, octave: 0, smooth: true }],
+  songs: [{
+    id: 'zm', name: '赞美之泉', key: { tonic: 2, mode: 'major' }, meter: '4/4', bpm: SONG.bpm, attack: 'soft', octave: 0, smooth: true,
+    joyMap: { up: 'seventh', 'up-right': 'maj7', right: 'add9', 'down-right': 'bass5', down: 'sus4', 'down-left': 'bass3', left: 'flip', 'up-left': 'dom7' },
+    sections: [
+      sec('i', 'Intro', ['G', 'A', 'F#m', 'Bm', 'Em', 'D'], 'arpeggio', 'p15810', 'layer'),
+      sec('v', 'Verse', ['D', 'A', 'Bm', 'G', 'Em'], 'arpeggio', 'flow', 'piano'),
+      sec('c', 'Chorus', ['D', 'F#m', 'G', 'A', 'Bm', 'Em'], 'arpeggio', 'flow', 'layer'),
+      sec('c2', 'Chorus+', ['D', 'F#m', 'G', 'A', 'Bm', 'Em'], 'arpeggio', 'pulse', 'layer'),
+      sec('e', 'End', ['G', 'A', 'F#m', 'Bm', 'Em', 'D'], 'block', 'flow', 'layer'),
+    ],
+    sectionId: 'i',
+  }],
 }
+// Chord on the chart → [pad, joystick direction]
+const PLAY = {
+  D: ['D'], 'A/C#': ['A', 'down-left'], Bm: ['Bm'], 'D/A': ['D', 'down-right'], G: ['G'], 'D/F#': ['D', 'down-left'],
+  Em: ['Em'], A7: ['A', 'up'], 'F#m': ['F#m'], B7: ['Bm', 'up-left'],
+}
+const DIR_XY = { 'down-left': [-0.25, 0.25], 'down-right': [0.25, 0.25], up: [0, -0.35], 'up-left': [-0.25, -0.25] }
 
 rmSync(TMP, { recursive: true, force: true })
 mkdirSync(TMP, { recursive: true })
@@ -71,7 +82,11 @@ await sleep(2500) // piano samples load
 await page.evaluate(() => window.__rec.start())
 const audioStart = Date.now()
 
-const pads = await page.evaluate(() => [...document.querySelectorAll('.pad')].map((p) => { const r = p.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }))
+const readPads = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.pad')].map((p) => {
+  const r = p.getBoundingClientRect()
+  return [p.querySelector('.chord').textContent, { x: r.left + r.width / 2, y: r.top + r.height / 2 }]
+})))
+let pads = await readPads()
 const joy = await box('.joystick')
 
 // ---- timeline ----
@@ -80,13 +95,14 @@ let t0 = 0
 async function waitUntil(ms) { const d = t0 + ms - Date.now(); if (d > 0) await sleep(d) }
 
 async function playChord(name, at) {
-  const [slot, dir] = PLAY[name]
-  const p = pads[slot]
-  if (dir === 'left') {
-    // Joystick first (left thumb... right thumb here), then the chord with another finger.
+  const [padName, dir] = PLAY[name]
+  const p = pads[padName]
+  if (dir) {
+    // Joystick first with one finger, then the chord with another finger.
+    const [dx, dy] = DIR_XY[dir]
     await waitUntil(at - 300)
     await down(1, joy.x, joy.y)
-    await move(1, joy.x - joy.w * 0.35, joy.y)
+    await move(1, joy.x + joy.w * dx, joy.y + joy.h * dy)
     await waitUntil(at)
     await tap(p.x, p.y, 2)
     await sleep(250)
@@ -97,63 +113,52 @@ async function playChord(name, at) {
   }
 }
 
-// Setting changes, done with taps at human pace. Returns how long it took.
-const SWITCHES = {
-  async pattern(value, label) {
-    const s = await box('select[aria-label="Pattern"]')
-    await tap(s.x, s.y)
-    await sleep(HUMAN_GAP * 2) // look for the option in the list
-    await page.selectOption('select[aria-label="Pattern"]', value)
-    await caption(`Pattern → ${label}`)
-  },
-  async sound(label) {
-    const open = await box('text=Settings'); await tap(open.x, open.y); await sleep(HUMAN_GAP)
-    const opt = await box(`text=${label}`); await tap(opt.x, opt.y); await sleep(HUMAN_GAP)
-    const done = await box('text=Done'); await tap(done.x, done.y)
-    await caption(`Sound → ${label} (Settings, ${label}, Done)`)
-  },
-  async style(label) {
-    const b = await box(`text=${label}`); await tap(b.x, b.y)
-    await caption(`Style → ${label}`)
-  },
+// Section change: one tap on its tab. The ringing chord carries on; the new
+// section's chords, style, pattern and sound start on the next chord tap.
+async function openSection(tab) {
+  const b = await page.evaluate((name) => {
+    const el = [...document.querySelectorAll('.tab')].find((t) => t.textContent === name)
+    const r = el.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }, tab)
+  await tap(b.x, b.y)
+  await caption(`Section → ${tab} (1 tap)`)
+  pads = await readPads()
 }
 
 const plan = [
-  { name: 'Intro', part: 'tag', then: [['D']], after: [['pattern', 'flow', 'Flowing'], ['sound', 'Piano']] },
-  { name: 'Verse 1', part: 'verse', after: [['sound', 'Piano + pad']] },
-  { name: 'Chorus 1', part: 'chorus', after: [] },
-  { name: 'Verse 2', part: 'verse', after: [['pattern', 'pulse', 'Pulse']] },
-  { name: 'Chorus 2', part: 'chorus', after: [['style', 'Block']] },
-  { name: 'Ending', part: 'tag', then: [['D']], after: [], slow: true },
+  { name: 'Intro', tab: 'Intro', part: 'tag', then: [['D']] },
+  { name: 'Verse 1', tab: 'Verse', part: 'verse' },
+  { name: 'Chorus 1', tab: 'Chorus', part: 'chorus' },
+  { name: 'Verse 2', tab: 'Verse', part: 'verse' },
+  { name: 'Chorus 2', tab: 'Chorus+', part: 'chorus' },
+  { name: 'Ending', tab: 'End', part: 'tag', then: [['D']], slow: true },
 ]
 
 t0 = Date.now() + 600
-let beat = 0
 let ms = 0
-for (const sec of plan) {
+for (let si = 0; si < plan.length; si++) {
+  const sec = plan[si]
   const bars = [...SONG.parts[sec.part], ...(sec.then ?? [])]
-  await waitUntil(ms - 200)
   await caption(sec.name)
   for (let bi = 0; bi < bars.length; bi++) {
     const bar = bars[bi]
     const beatMs = BEAT * (sec.slow ? 1 + (bi / bars.length) * 0.35 : 1)
     for (const name of bar) {
-      const at = ms
-      await playChord(name, at)
-      const late = Date.now() - (t0 + at)
-      log.push({ section: sec.name, chord: name, lateMs: late })
+      await playChord(name, ms)
+      log.push({ section: sec.name, chord: name, lateMs: Date.now() - (t0 + ms) })
       ms += (4 / bar.length) * beatMs
-      beat += 4 / bar.length
     }
-    // Switches happen during the last bar of the section (one long chord).
-    if (bi === bars.length - 1 && sec.after.length) {
-      const deadline = ms // next section's first chord
-      await waitUntil(ms - 4 * BEAT + BEAT * 0.5)
+    // During the section's last bar, tap the next section's tab.
+    const next = plan[si + 1]
+    if (bi === bars.length - 1 && next && next.tab !== sec.tab) {
+      await waitUntil(ms - BEAT * 2)
       const begin = Date.now()
-      for (const [kind, ...args] of sec.after) await SWITCHES[kind](...args)
-      const took = Date.now() - begin
-      const spare = t0 + deadline - Date.now()
-      log.push({ section: sec.name, switch: sec.after.map((a) => a[0]).join(' + '), tookMs: took, spareMsBeforeNextChord: spare })
+      await openSection(next.tab)
+      log.push({ section: sec.name, switch: `tab ${next.tab}`, tookMs: Date.now() - begin, spareMsBeforeNextChord: t0 + ms - Date.now() })
+    } else if (bi === bars.length - 1 && next) {
+      await waitUntil(ms - BEAT * 2)
+      await caption(`${next.name} (same tab: ${next.tab})`)
     }
   }
 }
