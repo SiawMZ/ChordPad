@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadPiano, morphChord, playChord, playNote, setSettings, stopAll, unlock } from './audio/engine'
-import { DEFAULT_PATTERN, METERS, PATTERN_GROUPS, patternFits, patternLabel, type Meter, type Pattern } from './audio/patterns'
+import { DEFAULT_PATTERN, PATTERN_GROUPS, patternFits, patternLabel, type Pattern } from './audio/patterns'
 import { ChordEditor } from './components/ChordEditor'
-import { KeyStrip } from './components/KeyStrip'
 import { Joystick } from './components/Joystick'
 import { KeyPicker } from './components/KeyPicker'
+import { KeyStrip } from './components/KeyStrip'
+import { SectionPanel } from './components/SectionPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
+import { SoundSwitch } from './components/SoundSwitch'
 import { chordName, degreeLabel, diatonicChords, keyName, noteName, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
-import { MAX_SLOTS, duplicateSong, loadLibrary, newSong, saveLibrary, transposeSong, type Library, type Song } from './state/songs'
+import {
+  MAX_SLOTS, currentSection, duplicateSong, loadLibrary, newId, newSection, newSong, saveLibrary, transposeSong,
+  type Library, type Section, type Song,
+} from './state/songs'
 
-type Panel = null | 'songs' | 'key' | 'settings' | { slot: number }
+type Panel = null | 'songs' | 'key' | 'settings' | 'section' | { slot: number }
+type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number }
 
 export default function App() {
   const [lib, setLib] = useState<Library>(loadLibrary)
@@ -20,7 +26,7 @@ export default function App() {
   const [loaded, setLoaded] = useState<[number, number]>([0, 0])
   const [panel, setPanel] = useState<Panel>(null)
   const [editing, setEditing] = useState(false)
-  const [playing, setPlaying] = useState<{ slot: number; name: string; chord: Chord; bass: number } | null>(null)
+  const [playing, setPlaying] = useState<Playing | null>(null)
   const joyDir = useRef<Direction | null>(null)
   const [joyView, setJoyView] = useState<Direction | null>(null) // shown on the pads
   const lastTapAt = useRef(0)
@@ -29,17 +35,26 @@ export default function App() {
 
   const song = lib.songs.find((s) => s.id === lib.currentId) ?? lib.songs[0]
   const songIndex = lib.songs.indexOf(song)
+  const sec = currentSection(song)
+  const secIndex = song.sections.indexOf(sec)
 
   useEffect(() => { saveLibrary(lib) }, [lib])
   useEffect(() => { savePrefs(prefs) }, [prefs])
+  // New choices are handed to the engine; they start on the next chord tap.
   useEffect(() => {
-    setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm, pattern: song.pattern, meter: song.meter })
-  }, [song.sound, song.style, song.attack, song.bpm, song.pattern, song.meter])
+    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter })
+  }, [sec.sound, sec.style, sec.pattern, song.attack, song.bpm, song.meter])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
       ...l,
       songs: l.songs.map((s) => (s.id === song.id ? (typeof patch === 'function' ? patch(s) : { ...s, ...patch }) : s)),
+    }))
+  }
+  function updateSection(patch: Partial<Section> | ((x: Section) => Section)) {
+    updateSong((s) => ({
+      ...s,
+      sections: s.sections.map((x) => (x.id === s.sectionId ? (typeof patch === 'function' ? patch(x) : { ...x, ...patch }) : x)),
     }))
   }
 
@@ -51,13 +66,13 @@ export default function App() {
     try { await (navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<unknown> } }).wakeLock?.request('screen') } catch { /* not supported */ }
   }
 
-  function sound(slot: number, chord: Chord, morph = false) {
-    const c = vary(chord, joyDir.current)
+  function sound(slot: number, base: Chord, morph = false) {
+    const c = vary(base, joyDir.current, song.joyMap)
     const v = voiceChord(c, lastVoicing.current, 62 + 12 * song.octave, song.smooth)
     lastVoicing.current = v.notes
     if (morph) morphChord(v)
     else playChord(v)
-    setPlaying({ slot, name: chordName(c, song.key), chord: c, bass: v.bass })
+    setPlaying({ sectionId: sec.id, slot, base, chord: c, name: chordName(c, song.key), bass: v.bass })
   }
 
   function tapSlot(e: React.PointerEvent, slot: number) {
@@ -65,7 +80,7 @@ export default function App() {
     if (editing) { setPanel({ slot }); return }
     navigator.vibrate?.(8)
     lastTapAt.current = performance.now()
-    sound(slot, song.chords[slot])
+    sound(slot, sec.chords[slot])
   }
 
   // How soon after a tap a joystick move still counts as part of that tap.
@@ -77,7 +92,7 @@ export default function App() {
     // The joystick sets up the NEXT tap. It only changes the ringing chord when it
     // moves right after a tap, so "tap + push together" still sounds like one chord.
     const justTapped = performance.now() - lastTapAt.current < TAP_JOY_WINDOW_MS
-    if (d && justTapped && playing && song.chords[playing.slot]) sound(playing.slot, song.chords[playing.slot], true)
+    if (d && justTapped && playing) sound(playing.slot, playing.base, true)
   }
 
   function stop() { stopAll(); setPlaying(null); lastVoicing.current = null }
@@ -93,13 +108,15 @@ export default function App() {
   }
 
   function openSong(id: string) { stop(); setLib((l) => ({ ...l, currentId: id })) }
+  // Switching section keeps the ringing chord; the new section starts on the next tap.
+  function openSection(id: string) { updateSong({ sectionId: id }) }
 
   if (!started) {
     return (
       <main className="start">
         <p className="eyebrow">Chord Pad</p>
         <h1>{song.name}</h1>
-        <p className="muted">Key of {keyName(song.key)} · {song.chords.map((c) => chordName(c, song.key)).join('  ')}</p>
+        <p className="muted">Key of {keyName(song.key)} · {song.sections.map((s) => s.name).join(' · ')}</p>
         <button className="primary big" onClick={start}>Tap to start</button>
         <p className="muted small">Turn off silent mode. Works best with the phone held sideways.</p>
       </main>
@@ -107,8 +124,9 @@ export default function App() {
   }
 
   const editingSlot = panel && typeof panel === 'object' ? panel.slot : null
-  const pianoNote = song.sound === 'piano' && loaded[1] > 0 && loaded[0] < loaded[1]
+  const pianoNote = sec.sound !== 'pad' && loaded[1] > 0 && loaded[0] < loaded[1]
     ? `Loading piano ${loaded[0]}/${loaded[1]}…` : loaded[0] === -1 ? 'Piano failed to load, using pad' : ''
+  const litSlot = playing && playing.sectionId === sec.id ? playing.slot : null
 
   return (
     <main className="player">
@@ -118,13 +136,25 @@ export default function App() {
           <button className="song-name" onClick={() => setPanel('songs')}>{song.name}</button>
           <button aria-label="Next song" disabled={songIndex === lib.songs.length - 1} onClick={() => openSong(lib.songs[songIndex + 1].id)}>›</button>
         </div>
-        <div className="group" aria-label="Key and transpose">
-          <button aria-label="Transpose down" onClick={() => updateSong((s) => transposeSong(s, -1))}>−</button>
-          <button onClick={() => setPanel('key')}>Key {keyName(song.key)}</button>
-          <button aria-label="Transpose up" onClick={() => updateSong((s) => transposeSong(s, 1))}>+</button>
+        <div className="tabs" role="tablist" aria-label="Sections">
+          {song.sections.map((s) => (
+            <button key={s.id} role="tab" aria-selected={s.id === sec.id} className={`tab ${s.id === sec.id ? 'on' : ''}`}
+              onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : openSection(s.id))}>
+              {s.name}
+            </button>
+          ))}
+          {editing && (
+            <button className="tab add" aria-label="Add section" onClick={() => {
+              const copy = newSection(`Section ${song.sections.length + 1}`, sec.chords, { style: sec.style, pattern: sec.pattern, sound: sec.sound })
+              updateSong((s) => ({ ...s, sections: [...s.sections, copy], sectionId: copy.id }))
+              setPanel('section')
+            }}>+</button>
+          )}
         </div>
-        {song.style === 'arpeggio' && (
-          <select value={song.pattern} aria-label="Pattern" onChange={(e) => updateSong({ pattern: e.target.value as Pattern })}>
+        <span className="spacer" />
+        <SoundSwitch value={sec.sound} onChange={(s) => updateSection({ sound: s })} />
+        {sec.style === 'arpeggio' && (
+          <select value={sec.pattern} aria-label="Pattern" onChange={(e) => updateSection({ pattern: e.target.value as Pattern })}>
             {PATTERN_GROUPS.map((g) => (
               <optgroup key={g.label} label={g.label}>
                 {g.patterns.filter((p) => patternFits(p, song.meter)).map((p) => <option key={p} value={p}>{patternLabel(p, song.meter)}</option>)}
@@ -132,47 +162,35 @@ export default function App() {
             ))}
           </select>
         )}
-        <select value={song.meter} aria-label="Time signature" onChange={(e) => {
-          const meter = e.target.value as Meter
-          // Each time signature starts with the pattern that suits it best.
-          updateSong({ meter, pattern: DEFAULT_PATTERN[meter] })
-        }}>
-          {METERS.map((m) => <option key={m} value={m}>{m}</option>)}
-        </select>
-        {song.style === 'arpeggio' && (
-          <div className="group stepper">
-            <button aria-label="Slower" onClick={() => updateSong({ bpm: Math.max(40, song.bpm - 2) })}>−</button>
-            <button className="bpm" onClick={tapTempo} title="Tap in time to set the tempo">{song.bpm} · tap</button>
-            <button aria-label="Faster" onClick={() => updateSong({ bpm: Math.min(200, song.bpm + 2) })}>+</button>
-          </div>
+        {sec.style === 'arpeggio' && (
+          <button className="bpm" onClick={tapTempo} title="Tap in time to set the tempo">{song.bpm} · tap</button>
         )}
       </header>
 
-
       <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>
-        <div className={`main ${song.style === 'manual' ? 'with-strip' : ''}`}>
-        <div className="pads">
-          {song.chords.map((c, i) => (
-            <button key={i} className={`pad ${playing?.slot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
-              {/* The lit pad shows what is actually playing; the others preview the joystick. */}
-              <span className="chord">{!editing && playing?.slot === i ? playing.name : chordName(editing ? c : vary(c, joyView), song.key)}</span>
-              <span className="num">{degreeLabel(c.root, song.key)}</span>
-            </button>
-          ))}
-          {editing && song.chords.length < MAX_SLOTS && (
-            <button className="pad add" onClick={() => {
-              updateSong((s) => ({ ...s, chords: [...s.chords, { root: s.key.tonic, quality: 'maj' }] }))
-              setPanel({ slot: song.chords.length })
-            }}>+ Add chord</button>
-          )}
-        </div>
-        {song.style === 'manual' && (() => {
-          // Keys follow the chord that is playing (or the first chord before any tap).
-          const c = playing?.chord ?? song.chords[0]
-          const bass = playing?.bass ?? voiceChord(c, null, 62 + 12 * song.octave, song.smooth).bass
-          const keys = stripKeys(c, bass).map((k) => ({ ...k, name: noteName(k.midi, song.key) }))
-          return <KeyStrip keys={keys} onPlay={playNote} />
-        })()}
+        <div className={`main ${sec.style === 'manual' ? 'with-strip' : ''}`}>
+          <div className="pads">
+            {sec.chords.map((c, i) => (
+              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
+                {/* The lit pad shows what is actually playing; the others preview the joystick. */}
+                <span className="chord">{!editing && litSlot === i ? playing!.name : chordName(editing ? c : vary(c, joyView, song.joyMap), song.key)}</span>
+                <span className="num">{degreeLabel(c.root, song.key)}</span>
+              </button>
+            ))}
+            {editing && sec.chords.length < MAX_SLOTS && (
+              <button className="pad add" onClick={() => {
+                updateSection((x) => ({ ...x, chords: [...x.chords, { root: song.key.tonic, quality: 'maj' }] }))
+                setPanel({ slot: sec.chords.length })
+              }}>+ Add chord</button>
+            )}
+          </div>
+          {sec.style === 'manual' && (() => {
+            // Keys follow the chord that is playing (or the first chord before any tap).
+            const c = playing?.chord ?? sec.chords[0]
+            const bass = playing?.bass ?? voiceChord(c, null, 62 + 12 * song.octave, song.smooth).bass
+            const keys = stripKeys(c, bass).map((k) => ({ ...k, name: noteName(k.midi, song.key) }))
+            return <KeyStrip keys={keys} onPlay={playNote} />
+          })()}
         </div>
         <div className="side">
           {/* Kept beside the joystick so they are never pushed off-screen. */}
@@ -181,13 +199,13 @@ export default function App() {
             <button onClick={() => setPanel('settings')}>Settings</button>
             <button onClick={stop}>Stop</button>
           </div>
-          <Joystick onChange={onJoy} />
-          {/* Switching keeps the current chord going in the new style. */}
+          <Joystick map={song.joyMap} onChange={onJoy} />
           {pianoNote && <span className="muted small">{pianoNote}</span>}
+          {/* A new style starts on the next chord tap; the ringing chord carries on. */}
           <div className="seg style-switch" role="group" aria-label="Play style">
-            <button className={song.style === 'block' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'block' })}>Block</button>
-            <button className={song.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'arpeggio' })}>Arp</button>
-            <button className={song.style === 'manual' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'manual' })}>Manual</button>
+            <button className={sec.style === 'block' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'block' })}>Block</button>
+            <button className={sec.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'arpeggio' })}>Arp</button>
+            <button className={sec.style === 'manual' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'manual' })}>Manual</button>
           </div>
         </div>
       </section>
@@ -220,18 +238,56 @@ export default function App() {
       {panel === 'key' && (
         <KeyPicker
           current={song.key}
-          onReplace={(k) => updateSong({ key: k, chords: diatonicChords(k) })}
+          onReplace={(k) => updateSong((s) => ({ ...s, key: k, sections: s.sections.map((x) => (x.id === s.sectionId ? { ...x, chords: diatonicChords(k) } : x)) }))}
           onTranspose={(k) => updateSong((s) => ({ ...transposeSong(s, k.tonic - s.key.tonic), key: k }))}
+          onClose={() => setPanel('settings')}
+        />
+      )}
+      {panel === 'settings' && (
+        <SettingsPanel
+          song={song}
+          onChange={(p) => updateSong(p)}
+          onTranspose={(n) => updateSong((s) => transposeSong(s, n))}
+          onOpenKey={() => setPanel('key')}
+          onMeter={(meter) => updateSong((s) => ({
+            ...s, meter,
+            // Each time signature starts with the pattern that suits it best.
+            sections: s.sections.map((x) => ({ ...x, pattern: patternFits(x.pattern, meter) && meter === s.meter ? x.pattern : DEFAULT_PATTERN[meter] })),
+          }))}
+          prefs={prefs}
+          onPrefs={(p) => setPrefs((x) => ({ ...x, ...p }))}
           onClose={() => setPanel(null)}
         />
       )}
-      {panel === 'settings' && <SettingsPanel song={song} onChange={(p) => updateSong(p)} prefs={prefs} onPrefs={(p) => setPrefs((x) => ({ ...x, ...p }))} onClose={() => setPanel(null)} />}
-      {editingSlot !== null && song.chords[editingSlot] && (
+      {panel === 'section' && (
+        <SectionPanel
+          section={sec}
+          index={secIndex}
+          count={song.sections.length}
+          onRename={(name) => updateSection({ name })}
+          onMove={(by) => updateSong((s) => {
+            const sections = [...s.sections]
+            const i = sections.findIndex((x) => x.id === s.sectionId)
+            ;[sections[i], sections[i + by]] = [sections[i + by], sections[i]]
+            return { ...s, sections }
+          })}
+          onDuplicate={() => {
+            const copy = { ...sec, id: newId(), name: `${sec.name} 2` }
+            updateSong((s) => ({ ...s, sections: [...s.sections.slice(0, secIndex + 1), copy, ...s.sections.slice(secIndex + 1)], sectionId: copy.id }))
+          }}
+          onDelete={() => updateSong((s) => {
+            const sections = s.sections.filter((x) => x.id !== s.sectionId)
+            return { ...s, sections, sectionId: sections[Math.max(0, secIndex - 1)].id }
+          })}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {editingSlot !== null && sec.chords[editingSlot] && (
         <ChordEditor
-          chord={song.chords[editingSlot]}
+          chord={sec.chords[editingSlot]}
           songKey={song.key}
-          onSave={(c) => updateSong((s) => ({ ...s, chords: s.chords.map((x, i) => (i === editingSlot ? c : x)) }))}
-          onDelete={song.chords.length > 1 ? () => updateSong((s) => ({ ...s, chords: s.chords.filter((_, i) => i !== editingSlot) })) : undefined}
+          onSave={(c) => updateSection((x) => ({ ...x, chords: x.chords.map((y, i) => (i === editingSlot ? c : y)) }))}
+          onDelete={sec.chords.length > 1 ? () => updateSection((x) => ({ ...x, chords: x.chords.filter((_, i) => i !== editingSlot) })) : undefined}
           onClose={() => setPanel(null)}
         />
       )}

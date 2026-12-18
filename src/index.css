@@ -41,6 +41,18 @@ input { min-width: 0; }
 .topbar::-webkit-scrollbar { display: none; }
 .topbar button, .topbar select { padding: 7px 8px; font-size: 14px; }
 .spacer { flex: 1; }
+.tabs { display: inline-flex; gap: 3px; flex-shrink: 0; }
+.tab { border-radius: 999px; padding: 7px 12px; }
+.tab.add { color: var(--muted); border-style: dashed; }
+.sound-switch { display: inline-grid; justify-items: center; gap: 2px; min-width: 104px; touch-action: none; padding: 5px 10px !important; }
+.sound-name { font-size: 14px; }
+.sound-dots { display: inline-flex; gap: 4px; }
+.sound-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--line); }
+.sound-dots i.on { background: var(--ink); }
+.group-title { font-size: 15px; font-weight: 500; margin: 14px 0 2px; }
+.joy-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; }
+.joy-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 14px; }
+.joy-row select { min-width: 0; }
 .group { display: inline-flex; align-items: center; gap: 3px; }
 .song-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; flex-shrink: 0; }

@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { DIRECTION_LABELS, type Direction } from '../music/theory'
+import { variationLabel, type Direction, type JoyMap } from '../music/theory'
 
 const DIRS: Direction[] = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right']
 
 /** 8-way joystick. Reports a direction while held, null when released or centred. */
-export function Joystick({ onChange }: { onChange: (d: Direction | null) => void }) {
+export function Joystick({ map, onChange }: { map: JoyMap; onChange: (d: Direction | null) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [knob, setKnob] = useState({ x: 0, y: 0 })
   const [dir, setDir] = useState<Direction | null>(null)
@@ -47,7 +47,7 @@ export function Joystick({ onChange }: { onChange: (d: Direction | null) => void
         return (
           <span key={d} className={`joy-label ${dir === d ? 'on' : ''}`}
             style={{ left: `${50 + Math.cos(a) * 40}%`, top: `${50 - Math.sin(a) * 40}%` }}>
-            {DIRECTION_LABELS[d]}
+            {variationLabel(map[d])}
           </span>
         )
       })}

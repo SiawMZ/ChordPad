@@ -22,7 +22,7 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
         {lib.songs.map((s, i) => (
           <li key={s.id} className={s.id === lib.currentId ? 'current' : ''}>
             <input value={s.name} aria-label="Song name" onChange={(e) => onRename(s.id, e.target.value)} />
-            <span className="muted small">{keyName(s.key)} · {s.chords.length} chords</span>
+            <span className="muted small">{keyName(s.key)} · {s.sections.length} sections</span>
             <div className="row">
               <button onClick={() => { onOpen(s.id); onClose() }}>Open</button>
               <button aria-label="Move up" disabled={i === 0} onClick={() => onMove(s.id, -1)}>↑</button>

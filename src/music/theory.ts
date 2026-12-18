@@ -84,29 +84,58 @@ export function transposeChord(c: Chord, semis: number): Chord {
 // ---- Joystick variations ----------------------------------------------------
 
 export type Direction = 'up' | 'down' | 'left' | 'right' | 'up-left' | 'up-right' | 'down-left' | 'down-right'
+export const DIRECTIONS: Direction[] = ['up', 'up-right', 'right', 'down-right', 'down', 'down-left', 'left', 'up-left']
 
-export const DIRECTION_LABELS: Record<Direction, string> = {
-  up: '7', down: 'sus4', left: 'maj/min', right: 'add9',
-  'up-right': 'maj7', 'up-left': '6', 'down-left': 'dim', 'down-right': 'sus2',
+/** What a joystick direction does to the chord. */
+export type Variation = 'none' | 'seventh' | 'dom7' | 'maj7' | 'six' | 'add9' | 'sus2' | 'sus4' | 'dim' | 'aug' | 'flip' | 'bass3' | 'bass5'
+
+export const VARIATIONS: { id: Variation; label: string; help: string }[] = [
+  { id: 'seventh', label: '7', help: 'D → D7, Am → Am7' },
+  { id: 'dom7', label: 'dom 7', help: 'always a major-sound 7: Bm → B7' },
+  { id: 'maj7', label: 'maj7', help: 'D → Dmaj7, Am → Am7' },
+  { id: 'six', label: '6', help: 'D → D6, Am → Am6' },
+  { id: 'add9', label: 'add9', help: 'D → Dadd9' },
+  { id: 'sus2', label: 'sus2', help: 'D → Dsus2' },
+  { id: 'sus4', label: 'sus4', help: 'D → Dsus4' },
+  { id: 'dim', label: 'dim', help: 'D → Ddim' },
+  { id: 'aug', label: 'aug', help: 'D → Daug' },
+  { id: 'flip', label: 'maj/min', help: 'D → Dm, Am → A' },
+  { id: 'bass3', label: '/3rd', help: '3rd in the bass: D → D/F#, A → A/C#' },
+  { id: 'bass5', label: '/5th', help: '5th in the bass: D → D/A' },
+  { id: 'none', label: '–', help: 'does nothing' },
+]
+
+export type JoyMap = Record<Direction, Variation>
+export const DEFAULT_JOY_MAP: JoyMap = {
+  up: 'seventh', 'up-right': 'maj7', right: 'add9', 'down-right': 'sus2',
+  down: 'sus4', 'down-left': 'dim', left: 'flip', 'up-left': 'six',
 }
+
+export const variationLabel = (v: Variation) => VARIATIONS.find((x) => x.id === v)?.label ?? ''
 
 const isMinor = (q: Quality) => q === 'm' || q === 'm7' || q === 'm6' || q === 'madd9' || q === 'dim' || q === 'm7b5'
 
-/** Apply a joystick direction to a chord. */
-export function vary(c: Chord, dir: Direction | null): Chord {
+/** Apply a joystick direction to a chord, using the player's direction settings. */
+export function vary(c: Chord, dir: Direction | null, map: JoyMap = DEFAULT_JOY_MAP): Chord {
   if (!dir) return c
   const minor = isMinor(c.quality)
-  const map: Record<Direction, Quality> = {
-    up: c.quality === 'dim' ? 'm7b5' : minor ? 'm7' : '7',
-    'up-right': minor ? 'm7' : 'maj7',
-    'up-left': minor ? 'm6' : '6',
-    right: minor ? 'madd9' : 'add9',
-    left: minor ? 'maj' : 'm',
-    down: 'sus4',
-    'down-right': 'sus2',
-    'down-left': 'dim',
+  const third = mod12(c.root + (minor ? 3 : c.quality === 'sus2' ? 2 : c.quality === 'sus4' ? 5 : 4))
+  const fifth = mod12(c.root + (c.quality === 'dim' || c.quality === 'm7b5' ? 6 : c.quality === 'aug' ? 8 : 7))
+  switch (map[dir]) {
+    case 'seventh': return { ...c, quality: c.quality === 'dim' ? 'm7b5' : minor ? 'm7' : '7' }
+    case 'dom7': return { ...c, quality: '7' }
+    case 'maj7': return { ...c, quality: minor ? 'm7' : 'maj7' }
+    case 'six': return { ...c, quality: minor ? 'm6' : '6' }
+    case 'add9': return { ...c, quality: minor ? 'madd9' : 'add9' }
+    case 'sus2': return { ...c, quality: 'sus2' }
+    case 'sus4': return { ...c, quality: 'sus4' }
+    case 'dim': return { ...c, quality: 'dim' }
+    case 'aug': return { ...c, quality: 'aug' }
+    case 'flip': return { ...c, quality: minor ? 'maj' : 'm' }
+    case 'bass3': return { ...c, bass: third }
+    case 'bass5': return { ...c, bass: fifth }
+    default: return c
   }
-  return { ...c, quality: map[dir] }
 }
 
 // ---- Voice leading ------------------------------------------------------------
