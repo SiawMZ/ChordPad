@@ -2,7 +2,7 @@
 // Block style: a chord rings until the next one. Arpeggio style: a clocked pattern.
 
 export type SoundName = 'piano' | 'pad' | 'layer' // layer = piano with a soft pad underneath
-export type PlayStyle = 'block' | 'arpeggio'
+export type PlayStyle = 'block' | 'arpeggio' | 'manual'
 export type Attack = 'soft' | 'quick'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
@@ -17,6 +17,7 @@ let pianoLoading: Promise<void> | null = null
 const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
+let manualVoices: Voice[] = [] // notes played on the key strip
 let padBed: Voice[] = [] // held pad chord under an arpeggio (Piano + pad)
 let current: Voicing | null = null
 let struckAt = 0 // when the current block chord was struck
@@ -227,8 +228,8 @@ function strikeBlock(v: Voicing, t: number) {
 }
 
 /**
- * Change settings. Switching Block ↔ Arpeggio keeps the current chord going
- * in the new style instead of stopping.
+ * Change settings. Switching style keeps the current chord going in the new
+ * style instead of stopping (Manual waits for the key strip).
  */
 export function setSettings(s: Partial<typeof settings>) {
   const prevStyle = settings.style
@@ -237,19 +238,17 @@ export function setSettings(s: Partial<typeof settings>) {
   if (!ctx || !current) return
   const t = ctx.currentTime
   if (s.style && s.style !== prevStyle) {
-    if (s.style === 'arpeggio') {
-      release(held, t, 0.5)
-      held = []
-      startPadBed(current, t)
-      startClockAt(t + 0.005)
-    } else {
-      stopClock()
-      release([...arpVoices, ...padBed], t, 0.3)
-      arpVoices = []
-      padBed = []
-      strikeBlock(current, t)
-    }
-  } else if (s.sound && s.sound !== prevSound && settings.style === 'arpeggio') {
+    // Leave the old style.
+    stopClock()
+    release([...held, ...arpVoices, ...manualVoices], t, 0.4)
+    held = []
+    arpVoices = []
+    manualVoices = []
+    // Enter the new one.
+    if (s.style === 'arpeggio') { startPadBed(current, t); startClockAt(t + 0.005) }
+    else if (s.style === 'block') { release(padBed, t, 0.4); padBed = []; strikeBlock(current, t) }
+    else startPadBed(current, t)
+  } else if (s.sound && s.sound !== prevSound && settings.style !== 'block') {
     startPadBed(current, t)
   }
 }
@@ -268,8 +267,29 @@ export function playChord(v: Voicing) {
     return
   }
   const t = c.currentTime
+  if (settings.style === 'manual') {
+    // Like a pianist's left hand: the bass note sounds, the key strip does the rest.
+    release([...held, ...manualVoices], t, 0.3)
+    manualVoices = []
+    held = blockVoices(v.bass, 0.55, t)
+    struckAt = t
+    startPadBed(v, t)
+    return
+  }
   release(held, t, settings.sound === 'piano' ? 0.35 : 0.9)
   strikeBlock(v, t)
+}
+
+/** Play one note from the key strip. It rings until the chord changes. */
+export function playNote(midi: number) {
+  const c = getContext()
+  const t = c.currentTime
+  // Striking the same key again replaces the old note.
+  const again = manualVoices.filter((v) => v.midi === midi)
+  release(again, t, 0.05)
+  manualVoices = manualVoices.filter((v) => v.midi !== midi)
+  manualVoices.push(pianoReady() ? pianoVoice(midi, 0.45, t) : padVoice(midi, 0.42, t, 0.02))
+  if (manualVoices.length > 24) { release(manualVoices.slice(0, -24), t, 0.3); manualVoices = manualVoices.slice(-24) }
 }
 
 /**
@@ -281,9 +301,10 @@ export function morphChord(v: Voicing) {
   const c = getContext()
   const t = c.currentTime
   current = v
-  if (settings.style === 'arpeggio') {
+  if (settings.style !== 'block') {
     if (settings.sound === 'layer') startPadBed(v, t)
-    return // the running pattern picks up the new notes
+    if (settings.style === 'manual') { release(held, t, 0.1); held = blockVoices(v.bass, 0.55, t) }
+    return // the pattern or key strip picks up the new notes
   }
   const wanted = [v.bass, ...v.notes]
   const justStruck = t - struckAt < 0.25
@@ -298,9 +319,10 @@ export function morphChord(v: Voicing) {
 export function stopAll() {
   const c = getContext()
   stopClock()
-  release([...held, ...arpVoices, ...padBed], c.currentTime, 0.4)
+  release([...held, ...arpVoices, ...manualVoices, ...padBed], c.currentTime, 0.4)
   held = []
   arpVoices = []
+  manualVoices = []
   padBed = []
   current = null
 }

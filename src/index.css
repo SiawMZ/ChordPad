@@ -51,6 +51,17 @@ input { min-width: 0; }
 .bpm { font-variant-numeric: tabular-nums; }
 
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; min-height: 0; }
+.main { display: grid; grid-template-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
+.main.with-strip { grid-template-rows: minmax(0, 1fr) clamp(56px, 24vh, 96px); }
+.keystrip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; touch-action: none; user-select: none; }
+.strip-key {
+  display: grid; place-content: center; gap: 2px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--card); transition: background 80ms, color 80ms; pointer-events: none;
+}
+.strip-key.bass { background: var(--paper); }
+.strip-key.lit { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.strip-name { font-size: 16px; font-weight: 500; text-align: center; }
+.strip-degree { font-size: 12px; opacity: 0.65; text-align: center; }
 .pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
 .pad {
   display: grid; place-content: center; gap: 2px; touch-action: none; border-radius: 12px; padding: 4px;
@@ -68,7 +79,7 @@ input { min-width: 0; }
 .style-switch { width: 100%; }
 .tools { display: flex; gap: 4px; width: 100%; }
 .tools button { flex: 1; padding: 7px 6px; font-size: 14px; }
-.style-switch button { flex: 1; padding: 14px 8px; font-size: 16px; touch-action: none; }
+.style-switch button { flex: 1; padding: 12px 4px; font-size: 15px; touch-action: none; }
 select { font: inherit; font-size: 14px; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
 .joystick {
   /* Fills the space left in the column, up to the chosen size. */

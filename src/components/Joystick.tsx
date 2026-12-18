@@ -37,7 +37,7 @@ export function Joystick({ onChange }: { onChange: (d: Direction | null) => void
     <div
       ref={ref}
       className="joystick"
-      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); update(e) }}
+      onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* pointer already gone */ } update(e) }}
       onPointerMove={(e) => e.buttons && update(e)}
       onPointerUp={end}
       onPointerCancel={end}

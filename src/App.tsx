@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadPiano, morphChord, playChord, setSettings, stopAll, unlock } from './audio/engine'
+import { loadPiano, morphChord, playChord, playNote, setSettings, stopAll, unlock } from './audio/engine'
 import { DEFAULT_PATTERN, METERS, PATTERN_GROUPS, patternFits, patternLabel, type Meter, type Pattern } from './audio/patterns'
 import { ChordEditor } from './components/ChordEditor'
+import { KeyStrip } from './components/KeyStrip'
 import { Joystick } from './components/Joystick'
 import { KeyPicker } from './components/KeyPicker'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
-import { chordName, degreeLabel, diatonicChords, keyName, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { chordName, degreeLabel, diatonicChords, keyName, noteName, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import { MAX_SLOTS, duplicateSong, loadLibrary, newSong, saveLibrary, transposeSong, type Library, type Song } from './state/songs'
 
@@ -19,7 +20,7 @@ export default function App() {
   const [loaded, setLoaded] = useState<[number, number]>([0, 0])
   const [panel, setPanel] = useState<Panel>(null)
   const [editing, setEditing] = useState(false)
-  const [playing, setPlaying] = useState<{ slot: number; name: string } | null>(null)
+  const [playing, setPlaying] = useState<{ slot: number; name: string; chord: Chord; bass: number } | null>(null)
   const joyDir = useRef<Direction | null>(null)
   const [joyView, setJoyView] = useState<Direction | null>(null) // shown on the pads
   const lastTapAt = useRef(0)
@@ -56,7 +57,7 @@ export default function App() {
     lastVoicing.current = v.notes
     if (morph) morphChord(v)
     else playChord(v)
-    setPlaying({ slot, name: chordName(c, song.key) })
+    setPlaying({ slot, name: chordName(c, song.key), chord: c, bass: v.bass })
   }
 
   function tapSlot(e: React.PointerEvent, slot: number) {
@@ -149,6 +150,7 @@ export default function App() {
 
 
       <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>
+        <div className={`main ${song.style === 'manual' ? 'with-strip' : ''}`}>
         <div className="pads">
           {song.chords.map((c, i) => (
             <button key={i} className={`pad ${playing?.slot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
@@ -164,6 +166,14 @@ export default function App() {
             }}>+ Add chord</button>
           )}
         </div>
+        {song.style === 'manual' && (() => {
+          // Keys follow the chord that is playing (or the first chord before any tap).
+          const c = playing?.chord ?? song.chords[0]
+          const bass = playing?.bass ?? voiceChord(c, null, 62 + 12 * song.octave, song.smooth).bass
+          const keys = stripKeys(c, bass).map((k) => ({ ...k, name: noteName(k.midi, song.key) }))
+          return <KeyStrip keys={keys} onPlay={playNote} />
+        })()}
+        </div>
         <div className="side">
           {/* Kept beside the joystick so they are never pushed off-screen. */}
           <div className="tools">
@@ -176,7 +186,8 @@ export default function App() {
           {pianoNote && <span className="muted small">{pianoNote}</span>}
           <div className="seg style-switch" role="group" aria-label="Play style">
             <button className={song.style === 'block' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'block' })}>Block</button>
-            <button className={song.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'arpeggio' })}>Arpeggio</button>
+            <button className={song.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'arpeggio' })}>Arp</button>
+            <button className={song.style === 'manual' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'manual' })}>Manual</button>
           </div>
         </div>
       </section>

@@ -168,3 +168,26 @@ export function voiceChord(c: Chord, prev: number[] | null, center: number, smoo
   if (bass > best[0] - 5) bass -= 12
   return { bass, notes: best }
 }
+
+// ---- Key strip (Manual mode) -------------------------------------------------------
+
+const DEGREE: Record<number, string> = { 0: '1', 1: 'b9', 2: '9', 3: 'b3', 4: '3', 5: '4', 6: 'b5', 7: '5', 8: '#5', 9: '6', 10: 'b7', 11: '7' }
+
+/**
+ * The 8 keys of the strip: the bass and a 5th (or root) above it, then the chord's
+ * notes going up. Only chord notes, so nothing can sound wrong.
+ */
+export function stripKeys(c: Chord, bass: number, count = 8) {
+  const pcs = new Set(QUALITIES[c.quality].intervals.map((i) => mod12(c.root + i)))
+  const keys: number[] = [bass]
+  // Second key: the root or 5th of the chord a little above the bass.
+  let second = bass + 5
+  while (!(mod12(second) === c.root || mod12(second) === mod12(c.root + 7)) || second === bass) second++
+  keys.push(second)
+  let n = Math.max(second + 1, bass + 10)
+  while (keys.length < count) {
+    if (pcs.has(mod12(n))) keys.push(n)
+    n++
+  }
+  return keys.map((midi) => ({ midi, degree: DEGREE[mod12(midi - c.root)] ?? '' }))
+}
