@@ -1,6 +1,6 @@
 // Saved songs and setlist, kept in this browser's localStorage.
 import { diatonicChords, transposeChord, type Chord, type SongKey } from '../music/theory'
-import type { Attack, PlayStyle, SoundName } from '../audio/engine'
+import type { Attack, Pattern, PlayStyle, SoundName } from '../audio/engine'
 
 export type Song = {
   id: string
@@ -9,6 +9,7 @@ export type Song = {
   chords: Chord[] // up to 8 slots
   sound: SoundName
   style: PlayStyle
+  pattern: Pattern // arpeggio pattern
   attack: Attack
   bpm: number
   octave: number // −2…+2
@@ -25,7 +26,7 @@ const newId = () => Math.random().toString(36).slice(2, 10)
 export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }): Song {
   return {
     id: newId(), name, key, chords: diatonicChords(key),
-    sound: 'piano', style: 'block', attack: 'quick', bpm: 80, octave: 0, smooth: true,
+    sound: 'piano', style: 'block', pattern: 'flow', attack: 'quick', bpm: 80, octave: 0, smooth: true,
   }
 }
 
@@ -34,7 +35,8 @@ export function loadLibrary(): Library {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const lib = JSON.parse(raw) as Library
-      if (lib.songs?.length) return lib
+      // Songs saved before a setting existed get its default.
+      if (lib.songs?.length) return { ...lib, songs: lib.songs.map((s) => ({ ...newSong(s.name), ...s })) }
     }
   } catch { /* fall through to a fresh library */ }
   const first = newSong('My first song')

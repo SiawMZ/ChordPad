@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadPiano, playChord, setSettings, stopAll, unlock } from './audio/engine'
+import { PATTERN_LABELS, loadPiano, morphChord, playChord, setSettings, stopAll, unlock, type Pattern } from './audio/engine'
 import { ChordEditor } from './components/ChordEditor'
 import { Joystick } from './components/Joystick'
 import { KeyPicker } from './components/KeyPicker'
@@ -26,8 +26,8 @@ export default function App() {
 
   useEffect(() => { saveLibrary(lib) }, [lib])
   useEffect(() => {
-    setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm })
-  }, [song.sound, song.style, song.attack, song.bpm])
+    setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm, pattern: song.pattern })
+  }, [song.sound, song.style, song.attack, song.bpm, song.pattern])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
@@ -44,11 +44,12 @@ export default function App() {
     try { await (navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<unknown> } }).wakeLock?.request('screen') } catch { /* not supported */ }
   }
 
-  function sound(slot: number, chord: Chord) {
+  function sound(slot: number, chord: Chord, morph = false) {
     const c = vary(chord, joyDir.current)
     const v = voiceChord(c, lastVoicing.current, 62 + 12 * song.octave, song.smooth)
     lastVoicing.current = v.notes
-    playChord(v)
+    if (morph) morphChord(v)
+    else playChord(v)
     setPlaying({ slot, name: chordName(c, song.key) })
   }
 
@@ -62,7 +63,7 @@ export default function App() {
   function onJoy(d: Direction | null) {
     joyDir.current = d
     // Moving the joystick while a chord rings changes that chord.
-    if (d && playing && song.chords[playing.slot]) sound(playing.slot, song.chords[playing.slot])
+    if (d && playing && song.chords[playing.slot]) sound(playing.slot, song.chords[playing.slot], true)
   }
 
   function stop() { stopAll(); setPlaying(null); lastVoicing.current = null }
@@ -108,10 +109,11 @@ export default function App() {
           <button onClick={() => setPanel('key')}>Key {keyName(song.key)}</button>
           <button aria-label="Transpose up" onClick={() => updateSong((s) => transposeSong(s, 1))}>+</button>
         </div>
-        <div className="seg">
-          <button className={song.style === 'block' ? 'on' : ''} onClick={() => { stop(); updateSong({ style: 'block' }) }}>Block</button>
-          <button className={song.style === 'arpeggio' ? 'on' : ''} onClick={() => { stop(); updateSong({ style: 'arpeggio' }) }}>Arpeggio</button>
-        </div>
+        {song.style === 'arpeggio' && (
+          <select value={song.pattern} aria-label="Arpeggio pattern" onChange={(e) => updateSong({ pattern: e.target.value as Pattern })}>
+            {(Object.keys(PATTERN_LABELS) as Pattern[]).map((p) => <option key={p} value={p}>{PATTERN_LABELS[p]}</option>)}
+          </select>
+        )}
         {song.style === 'arpeggio' && (
           <div className="group stepper">
             <button aria-label="Slower" onClick={() => updateSong({ bpm: Math.max(40, song.bpm - 2) })}>−</button>
@@ -145,7 +147,14 @@ export default function App() {
             }}>+ Add chord</button>
           )}
         </div>
-        <Joystick onChange={onJoy} />
+        <div className="side">
+          <Joystick onChange={onJoy} />
+          {/* Switching keeps the current chord going in the new style. */}
+          <div className="seg style-switch" role="group" aria-label="Play style">
+            <button className={song.style === 'block' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'block' })}>Block</button>
+            <button className={song.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'arpeggio' })}>Arpeggio</button>
+          </div>
+        </div>
       </section>
 
       {panel === 'songs' && (
