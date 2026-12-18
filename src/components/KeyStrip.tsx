@@ -6,7 +6,7 @@ type Key = { midi: number; degree: string; name: string }
  * Manual mode keys. Tap single keys, press several at once, or slide a finger
  * across to strum. Each finger is tracked on its own.
  */
-export function KeyStrip({ keys, onPlay }: { keys: Key[]; onPlay: (midi: number) => void }) {
+export function KeyStrip({ keys, onPlay, onRelease }: { keys: Key[]; onPlay: (midi: number) => void; onRelease: (midi: number) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const fingers = useRef(new Map<number, number>()) // pointerId → key index under it
   const [lit, setLit] = useState<Set<number>>(new Set())
@@ -21,6 +21,12 @@ export function KeyStrip({ keys, onPlay }: { keys: Key[]; onPlay: (midi: number)
     navigator.vibrate?.(4)
     setLit((s) => new Set(s).add(i))
     window.setTimeout(() => setLit((s) => { const n = new Set(s); n.delete(i); return n }), 160)
+  }
+
+  function lift(id: number) {
+    const i = fingers.current.get(id)
+    if (i !== undefined && keys[i]) onRelease(keys[i].midi)
+    fingers.current.delete(id)
   }
 
   return (
@@ -41,11 +47,12 @@ export function KeyStrip({ keys, onPlay }: { keys: Key[]; onPlay: (midi: number)
         if (i === last) return
         // Sliding fast can skip keys: play every key passed, in order.
         const dir = i > last ? 1 : -1
-        for (let k = last + dir; k !== i + dir; k += dir) hit(k)
+        onRelease(keys[last].midi) // the finger left that key
+        for (let k = last + dir; k !== i + dir; k += dir) { hit(k); if (k !== i) onRelease(keys[k].midi) }
         fingers.current.set(e.pointerId, i)
       }}
-      onPointerUp={(e) => fingers.current.delete(e.pointerId)}
-      onPointerCancel={(e) => fingers.current.delete(e.pointerId)}
+      onPointerUp={(e) => lift(e.pointerId)}
+      onPointerCancel={(e) => lift(e.pointerId)}
     >
       {keys.map((k, i) => (
         <div key={i} className={`strip-key ${lit.has(i) ? 'lit' : ''} ${i === 0 ? 'bass' : ''}`}>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadPiano, morphChord, playChord, playNote, setLocalSound, setSettings, stopAll, unlock } from './audio/engine'
+import { fingerUp, loadPiano, morphChord, playChord, playNote, setLocalSound, setMidiNoteMode, setSettings, stopAll, unlock } from './audio/engine'
 import { setMidiOutput } from './audio/midi'
 import { DEFAULT_PATTERN, PATTERN_GROUPS, patternFits, patternLabel, type Pattern } from './audio/patterns'
 import { ChordEditor } from './components/ChordEditor'
@@ -72,6 +72,7 @@ export default function App() {
     loadPiano((d, t) => setLoaded([d, t])).catch(() => setLoaded([-1, 0]))
     // Reconnect the MIDI device and phone-sound choice from last time.
     setLocalSound(prefs.phoneSound)
+    setMidiNoteMode(prefs.midiNoteMode)
     if (prefs.midiOutId) setMidiOutput(prefs.midiOutId).catch(() => {})
     // Keep the screen awake while playing.
     try { await (navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<unknown> } }).wakeLock?.request('screen') } catch { /* not supported */ }
@@ -210,7 +211,8 @@ export default function App() {
         <div className={`main ${sec.style === 'manual' ? 'with-strip' : ''}`}>
           <div className="pads">
             {sec.chords.map((c, i) => (
-              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
+              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
+                onPointerUp={() => fingerUp('pad')} onPointerCancel={() => fingerUp('pad')}>
                 {/* The lit pad shows what is actually playing; the others preview the joystick. */}
                 <span className="chord">{!editing && litSlot === i ? playing!.name : chordName(editing ? c : vary(c, joyView, song.joyMap), song.key)}</span>
                 <span className="num">{degreeLabel(c.root, song.key)}</span>
@@ -228,7 +230,7 @@ export default function App() {
             const c = playing?.chord ?? sec.chords[0]
             const bass = playing?.bass ?? voiceChord(c, null, 62 + 12 * song.octave, song.smooth).bass
             const keys = stripKeys(c, bass).map((k) => ({ ...k, name: noteName(k.midi, song.key) }))
-            return <KeyStrip keys={keys} onPlay={playNote} />
+            return <KeyStrip keys={keys} onPlay={playNote} onRelease={(m) => fingerUp(`key:${m}`)} />
           })()}
         </div>
         <div className="side">

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { getContext, setLocalSound } from '../audio/engine'
+import { getContext, setLocalSound, setMidiNoteMode } from '../audio/engine'
 import { listMidiOutputs, midiOff, midiOn, midiSupported, setMidiOutput } from '../audio/midi'
 import type { Prefs } from '../state/prefs'
 
@@ -52,6 +52,11 @@ export function MidiSettings({ prefs, onPrefs }: { prefs: Prefs; onPrefs: (p: Pa
           </select>
         )}
         {prefs.midiOutId && <button onClick={test}>Send test chord</button>}
+      </div>
+      <p className="label">MIDI note length</p>
+      <div className="seg">
+        <button className={prefs.midiNoteMode === 'tap' ? 'on' : ''} onClick={() => { setMidiNoteMode('tap'); onPrefs({ midiNoteMode: 'tap' }) }}>Short, like tapping a key</button>
+        <button className={prefs.midiNoteMode === 'hold' ? 'on' : ''} onClick={() => { setMidiNoteMode('hold'); onPrefs({ midiNoteMode: 'hold' }) }}>Hold until next chord</button>
       </div>
       <p className="label">Phone sound</p>
       <div className="seg">

@@ -9,7 +9,7 @@ import { allNotesOff, midiOff, midiOn } from './midi'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
 
-type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; sources: AudioScheduledSourceNode[]; sentMidi?: boolean }
+type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; sources: AudioScheduledSourceNode[]; sentMidi?: boolean; finger?: string }
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -107,10 +107,39 @@ export function setLocalSound(on: boolean) {
 }
 
 /** Also send the notes to MIDI out, when a MIDI device is chosen. */
-function sendMidi(v: Voice, vol: number) {
-  midiOn(getContext(), v.midi, vol, v.at)
+// MIDI note length. 'tap': notes end when the finger lifts (like a real keyboard),
+// so a synth on the laptop plays each tap once. 'hold': notes last until the next chord.
+let midiNoteMode: 'tap' | 'hold' = 'tap'
+let fingerNotes: Voice[] = [] // MIDI notes held by a finger (released by fingerUp)
+const MIN_MIDI_NOTE = 0.12 // a very short tap still sounds on the synth
+
+export function setMidiNoteMode(m: 'tap' | 'hold') { midiNoteMode = m }
+
+/**
+ * Also send the note to MIDI out. `finger` names what holds it ('pad' or a strip key);
+ * `autoOff` gives arpeggio notes their own length.
+ */
+function sendMidi(v: Voice, vol: number, opts: { finger?: string; autoOff?: number } = {}) {
+  const c = getContext()
+  midiOn(c, v.midi, vol, v.at)
+  if (midiNoteMode === 'tap' && opts.autoOff) {
+    midiOff(c, v.midi, v.at + opts.autoOff)
+    return v
+  }
   v.sentMidi = true
+  if (midiNoteMode === 'tap' && opts.finger) { v.finger = opts.finger; fingerNotes.push(v) }
   return v
+}
+
+/** A finger lifted: end its MIDI notes (the phone's own sound keeps ringing). */
+export function fingerUp(finger: string) {
+  if (!ctx) return
+  const now = ctx.currentTime
+  fingerNotes = fingerNotes.filter((v) => {
+    if (v.finger !== finger) return true
+    if (v.sentMidi) { midiOff(ctx!, v.midi, Math.max(now, v.at + MIN_MIDI_NOTE)); v.sentMidi = false }
+    return false
+  })
 }
 
 /** Also send the app's sound to another node (used by recording mode). */
@@ -235,8 +264,8 @@ const pianoReady = () => live.sound !== 'pad' && piano.size > 0
 
 /** Block chord voices for one note: piano, pad, or both (layer). */
 function blockVoices(midi: number, vol: number, t: number): Voice[] {
-  if (live.sound === 'pad' || !piano.size) return [sendMidi(padVoice(midi, vol, t, padAttack()), vol)]
-  const out = [sendMidi(pianoVoice(midi, vol, t), vol)]
+  if (live.sound === 'pad' || !piano.size) return [sendMidi(padVoice(midi, vol, t, padAttack()), vol, { finger: 'pad' })]
+  const out = [sendMidi(pianoVoice(midi, vol, t), vol, { finger: 'pad' })]
   if (live.sound === 'layer') out.push(padVoice(midi, vol * 0.55, t, Math.max(0.25, padAttack())))
   return out
 }
@@ -284,7 +313,7 @@ function tick() {
       const t = nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012)
       for (const midi of st.notes) {
         const vel = st.vel * (0.92 + Math.random() * 0.16)
-        const v = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel)
+        const v = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel, { autoOff: stepSec * (st.hold ?? 0.9) })
         arpVoices.push(v)
         if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
       }
@@ -391,7 +420,7 @@ export function playNote(midi: number) {
   const again = manualVoices.filter((v) => v.midi === midi)
   release(again, t, 0.05)
   manualVoices = manualVoices.filter((v) => v.midi !== midi)
-  manualVoices.push(sendMidi(pianoReady() ? pianoVoice(midi, 0.45, t) : padVoice(midi, 0.42, t, 0.02), 0.45))
+  manualVoices.push(sendMidi(pianoReady() ? pianoVoice(midi, 0.45, t) : padVoice(midi, 0.42, t, 0.02), 0.45, { finger: `key:${midi}` }))
   if (manualVoices.length > 24) { release(manualVoices.slice(0, -24), t, 0.3); manualVoices = manualVoices.slice(-24) }
 }
 
