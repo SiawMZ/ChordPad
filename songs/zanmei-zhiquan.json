@@ -1,0 +1,20 @@
+{
+  "title": "赞美之泉 (Stream of Praise) — accompaniment demo",
+  "key": "D",
+  "meter": "4/4",
+  "bpm": 72,
+  "note": "Chords from the user's chord chart. Each bar lists its chords; two chords = two beats each. Tempo is an estimate.",
+  "parts": {
+    "verse":  [["D", "A/C#"], ["Bm", "D/A"], ["G", "D/F#"], ["Em", "A7"], ["D", "A/C#"], ["Bm", "D/A"], ["G", "A7"], ["D"]],
+    "chorus": [["D"], ["F#m"], ["G"], ["D"], ["G", "A7"], ["F#m", "B7"], ["Em", "A7"], ["D"]],
+    "tag":    [["G", "A7"], ["F#m", "B7"], ["Em", "A7"]]
+  },
+  "arrangement": [
+    { "name": "Intro",    "part": "tag",    "then": [["D"]], "style": "arpeggio", "pattern": "p15810", "sound": "layer" },
+    { "name": "Verse 1",  "part": "verse",  "style": "arpeggio", "pattern": "flow",  "sound": "piano" },
+    { "name": "Chorus 1", "part": "chorus", "style": "arpeggio", "pattern": "flow",  "sound": "layer" },
+    { "name": "Verse 2",  "part": "verse",  "style": "arpeggio", "pattern": "flow",  "sound": "layer" },
+    { "name": "Chorus 2", "part": "chorus", "style": "arpeggio", "pattern": "pulse", "sound": "layer" },
+    { "name": "Ending",   "part": "tag",    "then": [["D"], ["D"]], "style": "block", "sound": "layer", "ritardando": true }
+  ]
+}

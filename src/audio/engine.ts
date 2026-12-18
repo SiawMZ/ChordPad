@@ -11,6 +11,7 @@ type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; 
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
+let output: AudioNode | null = null // last node before the speakers
 const piano = new Map<number, AudioBuffer>() // sample MIDI note → buffer
 let pianoLoading: Promise<void> | null = null
 
@@ -31,8 +32,15 @@ export function getContext(): AudioContext {
     master = ctx.createGain()
     master.gain.value = 0.8
     master.connect(comp).connect(ctx.destination)
+    output = comp
   }
   return ctx
+}
+
+/** Also send the app's sound to another node (used by recording mode). */
+export function addOutput(node: AudioNode) {
+  getContext()
+  output!.connect(node)
 }
 
 export async function unlock() {
