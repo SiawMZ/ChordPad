@@ -5,10 +5,11 @@ export type SoundName = 'piano' | 'pad' | 'layer' // layer = piano with a soft p
 export type PlayStyle = 'block' | 'arpeggio' | 'manual'
 export type Attack = 'soft' | 'quick'
 export type PadTone = 'warm' | 'air' | 'soft'
+import { allNotesOff, midiOff, midiOn } from './midi'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
 
-type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; sources: AudioScheduledSourceNode[] }
+type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; sources: AudioScheduledSourceNode[]; sentMidi?: boolean }
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -97,6 +98,19 @@ function makeImpulse(c: AudioContext, seconds: number) {
     }
   }
   return buf
+}
+
+/** Turn the phone's own sound on or off (off when a laptop plays the notes over MIDI). */
+export function setLocalSound(on: boolean) {
+  getContext()
+  master!.gain.value = on ? 0.8 : 0
+}
+
+/** Also send the notes to MIDI out, when a MIDI device is chosen. */
+function sendMidi(v: Voice, vol: number) {
+  midiOn(getContext(), v.midi, vol, v.at)
+  v.sentMidi = true
+  return v
 }
 
 /** Also send the app's sound to another node (used by recording mode). */
@@ -221,14 +235,15 @@ const pianoReady = () => live.sound !== 'pad' && piano.size > 0
 
 /** Block chord voices for one note: piano, pad, or both (layer). */
 function blockVoices(midi: number, vol: number, t: number): Voice[] {
-  if (live.sound === 'pad' || !piano.size) return [padVoice(midi, vol, t, padAttack())]
-  const out = [pianoVoice(midi, vol, t)]
+  if (live.sound === 'pad' || !piano.size) return [sendMidi(padVoice(midi, vol, t, padAttack()), vol)]
+  const out = [sendMidi(pianoVoice(midi, vol, t), vol)]
   if (live.sound === 'layer') out.push(padVoice(midi, vol * 0.55, t, Math.max(0.25, padAttack())))
   return out
 }
 
 function release(voices: Voice[], at: number, fade: number) {
   for (const v of voices) {
+    if (v.sentMidi) { midiOff(getContext(), v.midi, at); v.sentMidi = false }
     v.gain.gain.cancelScheduledValues(at)
     v.gain.gain.setValueAtTime(v.gain.gain.value, at)
     v.gain.gain.linearRampToValueAtTime(0, at + fade)
@@ -241,6 +256,8 @@ function cancelFrom(voices: Voice[], from: number) {
   const keep: Voice[] = []
   for (const v of voices) {
     if (v.at >= from - 0.001) {
+      // A MIDI note-on already sent for later can't be taken back: end it right after it starts.
+      if (v.sentMidi) { midiOff(getContext(), v.midi, v.at + 0.002); v.sentMidi = false }
       v.gain.gain.cancelScheduledValues(0)
       v.gain.gain.value = 0
       v.sources.forEach((s) => { try { s.stop() } catch { /* not started */ } })
@@ -267,11 +284,11 @@ function tick() {
       const t = nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012)
       for (const midi of st.notes) {
         const vel = st.vel * (0.92 + Math.random() * 0.16)
-        const v = pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02)
+        const v = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel)
         arpVoices.push(v)
         if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
       }
-      if (arpVoices.length > 80) arpVoices = arpVoices.slice(-80)
+      if (arpVoices.length > 80) { release(arpVoices.slice(0, -80), c.currentTime, 0.05); arpVoices = arpVoices.slice(-80) }
     }
     nextTime += stepSec
     step++
@@ -374,7 +391,7 @@ export function playNote(midi: number) {
   const again = manualVoices.filter((v) => v.midi === midi)
   release(again, t, 0.05)
   manualVoices = manualVoices.filter((v) => v.midi !== midi)
-  manualVoices.push(pianoReady() ? pianoVoice(midi, 0.45, t) : padVoice(midi, 0.42, t, 0.02))
+  manualVoices.push(sendMidi(pianoReady() ? pianoVoice(midi, 0.45, t) : padVoice(midi, 0.42, t, 0.02), 0.45))
   if (manualVoices.length > 24) { release(manualVoices.slice(0, -24), t, 0.3); manualVoices = manualVoices.slice(-24) }
 }
 
@@ -405,6 +422,7 @@ export function stopAll() {
   const c = getContext()
   stopClock()
   release([...held, ...arpVoices, ...manualVoices, ...padBed], c.currentTime, 0.4)
+  allNotesOff()
   held = []
   arpVoices = []
   manualVoices = []

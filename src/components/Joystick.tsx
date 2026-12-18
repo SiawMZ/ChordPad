@@ -3,8 +3,14 @@ import { variationLabel, type Direction, type JoyMap } from '../music/theory'
 
 const DIRS: Direction[] = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right']
 
-/** 8-way joystick. Reports a direction while held, null when released or centred. */
-export function Joystick({ map, onChange }: { map: JoyMap; onChange: (d: Direction | null) => void }) {
+/**
+ * 8-way joystick. Reports a direction while held (null in the centre), and the
+ * direction it was in when the finger lifted. `armed` lights a direction that is
+ * waiting for the next tap.
+ */
+export function Joystick({ map, armed, onChange, onRelease }: {
+  map: JoyMap; armed: Direction | null; onChange: (d: Direction | null) => void; onRelease: (d: Direction | null) => void
+}) {
   const ref = useRef<HTMLDivElement>(null)
   const [knob, setKnob] = useState({ x: 0, y: 0 })
   const [dir, setDir] = useState<Direction | null>(null)
@@ -30,13 +36,14 @@ export function Joystick({ map, onChange }: { map: JoyMap; onChange: (d: Directi
 
   function end() {
     setKnob({ x: 0, y: 0 })
-    if (dir !== null) { setDir(null); onChange(null) }
+    onRelease(dir)
+    if (dir !== null) setDir(null)
   }
 
   return (
     <div
       ref={ref}
-      className="joystick"
+      className={`joystick ${armed && !dir ? 'is-armed' : ''}`}
       onPointerDown={(e) => { try { e.currentTarget.setPointerCapture(e.pointerId) } catch { /* pointer already gone */ } update(e) }}
       onPointerMove={(e) => e.buttons && update(e)}
       onPointerUp={end}
@@ -45,7 +52,7 @@ export function Joystick({ map, onChange }: { map: JoyMap; onChange: (d: Directi
       {DIRS.map((d, i) => {
         const a = (-i * 45 * Math.PI) / 180
         return (
-          <span key={d} className={`joy-label ${dir === d ? 'on' : ''}`}
+          <span key={d} className={`joy-label ${dir === d ? 'on' : ''} ${!dir && armed === d ? 'armed' : ''}`}
             style={{ left: `${50 + Math.cos(a) * 36}%`, top: `${50 - Math.sin(a) * 36}%` }}>
             {variationLabel(map[d])}
           </span>

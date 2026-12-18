@@ -2,6 +2,7 @@ import { METERS, type Meter } from '../audio/patterns'
 import { DEFAULT_JOY_MAP, DIRECTIONS, VARIATIONS, keyName, type Direction, type Variation } from '../music/theory'
 import type { Prefs } from '../state/prefs'
 import type { Song } from '../state/songs'
+import { MidiSettings } from './MidiSettings'
 import { Sheet } from './Sheet'
 
 const ARROW: Record<Direction, string> = {
@@ -90,6 +91,9 @@ export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter,
         <button className={prefs.joySide === 'left' ? 'on' : ''} onClick={() => onPrefs({ joySide: 'left' })}>Left</button>
         <button className={prefs.joySide === 'right' ? 'on' : ''} onClick={() => onPrefs({ joySide: 'right' })}>Right</button>
       </div>
+
+      <h3 className="group-title">MIDI out (play through a laptop)</h3>
+      <MidiSettings prefs={prefs} onPrefs={onPrefs} />
 
       <p className="muted small credit">
         Piano: <a href="https://sfzinstruments.github.io/pianos/salamander" target="_blank" rel="noreferrer">Salamander Grand Piano</a> by

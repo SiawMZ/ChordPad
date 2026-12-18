@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { loadPiano, morphChord, playChord, playNote, setSettings, stopAll, unlock } from './audio/engine'
+import { loadPiano, morphChord, playChord, playNote, setLocalSound, setSettings, stopAll, unlock } from './audio/engine'
+import { setMidiOutput } from './audio/midi'
 import { DEFAULT_PATTERN, PATTERN_GROUPS, patternFits, patternLabel, type Pattern } from './audio/patterns'
 import { ChordEditor } from './components/ChordEditor'
 import { Joystick } from './components/Joystick'
@@ -32,6 +33,10 @@ export default function App() {
   const [playing, setPlaying] = useState<Playing | null>(null)
   const joyDir = useRef<Direction | null>(null)
   const [joyView, setJoyView] = useState<Direction | null>(null) // shown on the pads
+  // Push the joystick and let go: that direction is "armed" for the next chord tap only.
+  const armed = useRef<Direction | null>(null)
+  const [armedView, setArmedView] = useState<Direction | null>(null)
+  const usedInHold = useRef(false) // a chord was played while the joystick was held
   const lastTapAt = useRef(0)
   const lastVoicing = useRef<number[] | null>(null)
   const taps = useRef<number[]>([])
@@ -65,12 +70,15 @@ export default function App() {
     await unlock()
     setStarted(true)
     loadPiano((d, t) => setLoaded([d, t])).catch(() => setLoaded([-1, 0]))
+    // Reconnect the MIDI device and phone-sound choice from last time.
+    setLocalSound(prefs.phoneSound)
+    if (prefs.midiOutId) setMidiOutput(prefs.midiOutId).catch(() => {})
     // Keep the screen awake while playing.
     try { await (navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<unknown> } }).wakeLock?.request('screen') } catch { /* not supported */ }
   }
 
   function sound(slot: number, base: Chord, morph = false) {
-    const c = vary(base, joyDir.current, song.joyMap)
+    const c = vary(base, joyDir.current ?? armed.current, song.joyMap)
     const v = voiceChord(c, lastVoicing.current, 62 + 12 * song.octave, song.smooth)
     lastVoicing.current = v.notes
     if (morph) morphChord(v)
@@ -89,6 +97,14 @@ export default function App() {
     el.classList.add('flash')
     lastTapAt.current = performance.now()
     sound(slot, sec.chords[slot])
+    if (joyDir.current) usedInHold.current = true
+    else if (armed.current) setArmed(null) // an armed direction is used once
+  }
+
+  function setArmed(d: Direction | null) {
+    armed.current = d
+    setArmedView(d)
+    setJoyView(joyDir.current ?? d)
   }
 
   // How soon after a tap a joystick move still counts as part of that tap.
@@ -96,14 +112,24 @@ export default function App() {
 
   function onJoy(d: Direction | null) {
     joyDir.current = d
-    setJoyView(d)
+    if (d) armed.current = null // a new push replaces an armed direction
+    setJoyView(d ?? armed.current)
     // The joystick sets up the NEXT tap. It only changes the ringing chord when it
     // moves right after a tap, so "tap + push together" still sounds like one chord.
     const justTapped = performance.now() - lastTapAt.current < TAP_JOY_WINDOW_MS
-    if (d && justTapped && playing) sound(playing.slot, playing.base, true)
+    if (d && justTapped && playing) { sound(playing.slot, playing.base, true); usedInHold.current = true }
   }
 
-  function stop() { stopAll(); setPlaying(null); lastVoicing.current = null }
+  // Letting go: if no chord was played during the push, arm that direction for the
+  // next tap (tap G, push to sus4, let go, tap G again → Gsus4). Letting go in the
+  // centre cancels.
+  function onJoyRelease(d: Direction | null) {
+    joyDir.current = null
+    setArmed(d && !usedInHold.current ? d : null)
+    usedInHold.current = false
+  }
+
+  function stop() { stopAll(); setPlaying(null); lastVoicing.current = null; setArmed(null) }
 
   function tapTempo() {
     const now = performance.now()
@@ -212,7 +238,7 @@ export default function App() {
             <button onClick={() => setPanel('settings')}>Settings</button>
             <button onClick={stop}>Stop</button>
           </div>
-          <Joystick map={song.joyMap} onChange={onJoy} />
+          <Joystick map={song.joyMap} armed={armedView} onChange={onJoy} onRelease={onJoyRelease} />
           {pianoNote && <span className="muted small">{pianoNote}</span>}
           {/* A new style starts on the next chord tap; the ringing chord carries on. */}
           <div className="seg style-switch" role="group" aria-label="Play style">
