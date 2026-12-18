@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { beatsPerBar, fingerUp, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock } from './audio/engine'
+import { beatsPerBar, fingerUp, heavy, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock } from './audio/engine'
 import { goFullscreen } from './fullscreen'
 import { Knob } from './components/Knob'
 import { Metronome } from './components/Metronome'
@@ -26,7 +26,7 @@ import {
 const SECTION_COLORS = ['#38c8f0', '#5b7cff', '#ffb020', '#ff5aa0', '#4fe08a', '#a77bff', '#ff6a4f', '#2fd6b5']
 
 type Panel = null | 'songs' | 'key' | 'settings' | 'section' | 'touchtest' | { slot: number }
-type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number }
+type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number; heavy?: boolean }
 
 export default function App() {
   const [lib, setLib] = useState<Library>(loadLibrary)
@@ -36,12 +36,18 @@ export default function App() {
   const [panel, setPanel] = useState<Panel>(null)
   const [editing, setEditing] = useState(false)
   const [playing, setPlaying] = useState<Playing | null>(null)
+  // The pad flash, drawn by React so a redraw can't wipe it. `n` alternates two
+  // identical animations so a new tap restarts it.
+  const [flash, setFlash] = useState<{ slot: number; heavy: boolean; n: number } | null>(null)
   const joyDir = useRef<Direction | null>(null)
   const [joyView, setJoyView] = useState<Direction | null>(null) // shown on the pads
   // Push the joystick and let go: that direction is "armed" for the next chord tap only.
   const armed = useRef<Direction | null>(null)
   const [armedView, setArmedView] = useState<Direction | null>(null)
   const usedInHold = useRef(false) // a chord was played while the joystick was held
+  // Fingers on each pad, to spot a second finger on the same pad (a heavy chord).
+  const padFingers = useRef(new Map<number, { count: number; firstAt: number }>())
+  const HEAVY_WINDOW_MS = 120
   const lastTapAt = useRef(0)
   const lastVoicing = useRef<number[] | null>(null)
   const taps = useRef<number[]>([])
@@ -109,15 +115,27 @@ export default function App() {
     setPlaying({ sectionId: sec.id, slot, base, chord: c, name: chordName(c, song.key), bass: v.bass })
   }
 
+  function flashPad(slot: number, isHeavy: boolean) {
+    setFlash((f) => ({ slot, heavy: isHeavy, n: (f?.n ?? 0) + 1 }))
+  }
+
   function tapSlot(e: React.PointerEvent, slot: number) {
     e.preventDefault()
     if (editing) { setPanel({ slot }); return }
+    const now = performance.now()
+    const held = padFingers.current.get(slot)
+    // A second finger on the same pad, right after the first: make that chord heavy.
+    if (prefs.heavy && held && held.count > 0 && now - held.firstAt < HEAVY_WINDOW_MS) {
+      held.count++
+      heavy()
+      navigator.vibrate?.(20)
+      flashPad(slot, true)
+      setPlaying((p) => (p ? { ...p, heavy: true } : p)) // stays brighter while it rings
+      return
+    }
+    padFingers.current.set(slot, { count: (held?.count ?? 0) + 1, firstAt: now })
     navigator.vibrate?.(8)
-    // Restart the glow flash on the tapped pad.
-    const el = e.currentTarget as HTMLElement
-    el.classList.remove('flash')
-    void el.offsetWidth
-    el.classList.add('flash')
+    flashPad(slot, false)
     lastTapAt.current = performance.now()
     sound(slot, sec.chords[slot])
     if (joyDir.current) usedInHold.current = true
@@ -150,6 +168,12 @@ export default function App() {
     joyDir.current = null
     setArmed(d && !usedInHold.current ? d : null)
     usedInHold.current = false
+  }
+
+  function padLift(slot: number) {
+    const f = padFingers.current.get(slot)
+    if (f) f.count = Math.max(0, f.count - 1)
+    if (!f || f.count === 0) fingerUp('pad') // MIDI notes end when the last finger lifts
   }
 
   function stop() { stopAll(); setPlaying(null); lastVoicing.current = null; setArmed(null) }
@@ -197,7 +221,7 @@ export default function App() {
           <button aria-label="Previous song" disabled={songIndex === 0} onClick={() => openSong(lib.songs[songIndex - 1].id)}>‹</button>
           <button className="screen-main" onClick={() => setPanel('songs')} aria-label={`Songs. Now: ${song.name}`}>
             <span className="screen-song">{song.name}</span>
-            <span className="screen-chord">{playing ? playing.name : '—'}</span>
+            <span className={`screen-chord ${playing?.heavy ? 'heavy' : ''}`}>{playing ? playing.name : '—'}</span>
           </button>
           <button aria-label="Next song" disabled={songIndex === lib.songs.length - 1} onClick={() => openSong(lib.songs[songIndex + 1].id)}>›</button>
         </div>
@@ -235,8 +259,8 @@ export default function App() {
         <div className={`main ${sec.showKeys ? 'with-strip' : ''}`}>
           <div className="pads">
             {sec.chords.map((c, i) => (
-              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
-                onPointerUp={() => fingerUp('pad')} onPointerCancel={() => fingerUp('pad')}>
+              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${litSlot === i && playing?.heavy ? 'heavy' : ''} ${flash?.slot === i && !editing ? `${flash.heavy ? 'heavy-flash' : 'flash'}-${flash.n % 2 ? 'a' : 'b'}` : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
+                onPointerUp={() => padLift(i)} onPointerCancel={() => padLift(i)}>
                 {/* The lit pad shows what is actually playing; the others preview the joystick. */}
                 <span className="chord">{!editing && litSlot === i ? playing!.name : chordName(editing ? c : vary(c, joyView, song.joyMap), song.key)}</span>
                 <span className="num">{degreeLabel(c.root, song.key)}</span>

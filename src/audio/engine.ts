@@ -31,6 +31,7 @@ let manualVoices: Voice[] = [] // notes played on the key strip
 let padBed: Voice[] = [] // held pad chord under an arpeggio (Piano + pad)
 let current: Voicing | null = null
 let struckAt = 0 // when the current block chord was struck
+let arpBoost = 1 // > 1 after a heavy (two-finger) tap in Arpeggio, until the next chord
 
 export function getContext(): AudioContext {
   if (!ctx) {
@@ -321,7 +322,7 @@ function tick() {
       // Small human variation: on-beat notes stay exact, others drift a few ms late.
       const t = nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012)
       for (const midi of st.notes) {
-        const vel = st.vel * (0.92 + Math.random() * 0.16)
+        const vel = Math.min(0.95, st.vel * (0.92 + Math.random() * 0.16) * arpBoost)
         const v = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel, { autoOff: stepSec * (st.hold ?? 0.9) })
         arpVoices.push(v)
         if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
@@ -401,6 +402,7 @@ export function playChord(v: Voicing) {
   // When the pattern keeps running (Arpeggio → Arpeggio), the change lands on the beat.
   const at = settings.style === 'arpeggio' && !styleChanged ? snapTime(t) : t + 0.005
   Object.assign(live, settings)
+  arpBoost = 1
   current = v
 
   if (live.style === 'arpeggio') {
@@ -432,6 +434,24 @@ export function playNote(midi: number) {
   manualVoices = manualVoices.filter((v) => v.midi !== midi)
   manualVoices.push(sendMidi(pianoReady() ? pianoVoice(midi, 0.45, t) : padVoice(midi, 0.42, t, 0.02), 0.45, { finger: `key:${midi}` }))
   if (manualVoices.length > 24) { release(manualVoices.slice(0, -24), t, 0.3); manualVoices = manualVoices.slice(-24) }
+}
+
+/**
+ * Heavy chord (a second finger on the same pad, right after the tap): the chord that
+ * just started gets louder and fuller, with a low bass octave and a high top note,
+ * like a pianist striking harder. In Arpeggio the pattern plays louder until the next chord.
+ */
+export function heavy() {
+  if (!ctx || !current) return
+  const t = ctx.currentTime
+  if (live.style === 'arpeggio') { arpBoost = 1.6; return }
+  for (const v of held) {
+    v.gain.gain.cancelScheduledValues(t)
+    v.gain.gain.setValueAtTime(v.gain.gain.value, t)
+    v.gain.gain.linearRampToValueAtTime(Math.min(1, v.gain.gain.value * 1.6), t + 0.015)
+  }
+  const extra = [...(current.bass - 12 >= 28 ? [current.bass - 12] : []), current.notes[current.notes.length - 1] + 12]
+  held = [...held, ...extra.flatMap((m) => blockVoices(m, 0.5, t))]
 }
 
 /**

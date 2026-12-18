@@ -109,6 +109,11 @@ export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter,
         <button className={prefs.click ? 'on' : ''} onClick={() => onPrefs({ click: true })}>Lights + click</button>
       </div>
 
+      <p className="label">Heavy chord: two fingers on the same pad (louder and fuller)</p>
+      <div className="seg">
+        <button className={prefs.heavy ? 'on' : ''} onClick={() => onPrefs({ heavy: true })}>On</button>
+        <button className={!prefs.heavy ? 'on' : ''} onClick={() => onPrefs({ heavy: false })}>Off</button>
+      </div>
       <p className="label">Tap strength (louder when you tap harder)</p>
       <div className="row">
         <button onClick={onTouchTest}>Touch strength test</button>

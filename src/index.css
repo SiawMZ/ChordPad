@@ -94,10 +94,30 @@ select { font-size: 14px; padding: 7px 8px; }
   border-color: var(--glow); color: #fff;
   box-shadow: 0 0 0 1px var(--glow), 0 0 16px color-mix(in srgb, var(--glow) 40%, transparent), inset 0 0 18px color-mix(in srgb, var(--glow) 14%, transparent);
 }
-.pad.flash { animation: padflash 380ms ease-out; }
-@keyframes padflash {
+.pad.flash-a { animation: padflash-a 380ms ease-out; }
+.pad.flash-b { animation: padflash-b 380ms ease-out; }
+@keyframes padflash-a {
   0% { box-shadow: 0 0 0 2px var(--glow), 0 0 30px color-mix(in srgb, var(--glow) 80%, transparent), inset 0 0 30px color-mix(in srgb, var(--glow) 35%, transparent); }
 }
+@keyframes padflash-b {
+  0% { box-shadow: 0 0 0 2px var(--glow), 0 0 30px color-mix(in srgb, var(--glow) 80%, transparent), inset 0 0 30px color-mix(in srgb, var(--glow) 35%, transparent); }
+}
+/* Heavy chord (two fingers): a bigger white flash, then a brighter glow while it rings. */
+.pad.heavy-flash-a { animation: heavyflash-a 560ms ease-out; }
+.pad.heavy-flash-b { animation: heavyflash-b 560ms ease-out; }
+@keyframes heavyflash-a {
+  0% { transform: scale(1.03); background: color-mix(in srgb, var(--glow) 45%, var(--pad)); box-shadow: 0 0 0 3px #fff, 0 0 48px var(--glow), inset 0 0 44px color-mix(in srgb, var(--glow) 60%, transparent); }
+}
+@keyframes heavyflash-b {
+  0% { transform: scale(1.03); background: color-mix(in srgb, var(--glow) 45%, var(--pad)); box-shadow: 0 0 0 3px #fff, 0 0 48px var(--glow), inset 0 0 44px color-mix(in srgb, var(--glow) 60%, transparent); }
+}
+.pad.active.heavy {
+  border-color: #fff; color: #fff;
+  background: color-mix(in srgb, var(--glow) 18%, var(--pad));
+  box-shadow: 0 0 0 2px var(--glow), 0 0 28px color-mix(in srgb, var(--glow) 70%, transparent), inset 0 0 28px color-mix(in srgb, var(--glow) 32%, transparent);
+}
+.pad.active.heavy .num { color: #fff; }
+.screen-chord.heavy { color: #fff; text-shadow: 0 0 6px #fff, 0 0 14px var(--glow); }
 .pad.editing { border-style: dashed; }
 .pad.add { color: var(--muted); border-style: dashed; background: transparent; box-shadow: none; }
 .pad .chord { font-size: clamp(20px, 5vw, 34px); font-weight: 500; }
