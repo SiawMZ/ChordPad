@@ -29,7 +29,8 @@ export type Song = {
   sectionId: string // the section being played
 }
 
-export type Library = { songs: Song[]; currentId: string }
+// softPadDefault: set once Warm songs from before Soft became the default were switched.
+export type Library = { songs: Song[]; currentId: string; softPadDefault?: boolean }
 
 export const MAX_SLOTS = 8
 const VALID_PATTERNS: Pattern[] = ['p158', 'p15810', 'flow', 'alberti', 'updown', 'bassChord', 'half', 'pulse', 'pop']
@@ -45,7 +46,7 @@ export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }
   const chords = diatonicChords(key)
   const verse = newSection('Verse', chords)
   return {
-    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'warm', octave: 0, smooth: true,
+    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'soft', octave: 0, smooth: true,
     joyMap: { ...DEFAULT_JOY_MAP },
     sections: [verse, newSection('Chorus', chords)],
     sectionId: verse.id,
@@ -75,12 +76,17 @@ export function loadLibrary(): Library {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
-      const lib = JSON.parse(raw) as { songs: Record<string, unknown>[]; currentId: string }
-      if (lib.songs?.length) return { ...lib, songs: lib.songs.map(upgrade) }
+      const lib = JSON.parse(raw) as { songs: Record<string, unknown>[]; currentId: string; softPadDefault?: boolean }
+      if (lib.songs?.length) {
+        let songs = lib.songs.map(upgrade)
+        // Soft became the preferred pad tone: switch songs still on the old default once.
+        if (!lib.softPadDefault) songs = songs.map((s) => (s.padTone === 'warm' ? { ...s, padTone: 'soft' } : s))
+        return { ...lib, songs, softPadDefault: true }
+      }
     }
   } catch { /* fall through to a fresh library */ }
   const first = newSong('My first song')
-  return { songs: [first], currentId: first.id }
+  return { songs: [first], currentId: first.id, softPadDefault: true }
 }
 
 export function saveLibrary(lib: Library) {

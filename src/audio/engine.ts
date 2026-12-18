@@ -22,7 +22,7 @@ let pianoLoading: Promise<void> | null = null
 // `settings` = what the player has chosen. `live` = what is sounding now.
 // Choices move into `live` on the next chord tap, so a change never cuts or
 // re-strikes the ringing chord. Tempo (bpm) is the exception: it applies at once.
-const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'warm' as PadTone }
+const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone }
 const live = { ...settings }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
@@ -222,7 +222,7 @@ const PAD_TONES: Record<PadTone, { waves: [OscillatorType, number, number][]; cu
 
 function padVoice(midi: number, vol: number, t: number, attackSec: number): Voice {
   const c = getContext()
-  const tone = PAD_TONES[live.padTone] ?? PAD_TONES.warm
+  const tone = PAD_TONES[live.padTone] ?? PAD_TONES.soft
   const gain = c.createGain()
   gain.connect(padBus!)
   const hp = c.createBiquadFilter()
