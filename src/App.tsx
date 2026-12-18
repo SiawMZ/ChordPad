@@ -1,151 +1,196 @@
 import { useEffect, useRef, useState } from 'react'
-import { latencyInfo, playChord, releaseAll, unlock, type SoundName } from './audio/engine'
+import { loadPiano, playChord, setSettings, stopAll, unlock } from './audio/engine'
+import { ChordEditor } from './components/ChordEditor'
+import { Joystick } from './components/Joystick'
+import { KeyPicker } from './components/KeyPicker'
+import { SettingsPanel } from './components/SettingsPanel'
+import { SongsPanel } from './components/SongsPanel'
+import { chordName, degreeLabel, diatonicChords, keyName, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { MAX_SLOTS, duplicateSong, loadLibrary, newSong, saveLibrary, transposeSong, type Library, type Song } from './state/songs'
 
-// Step 1: latency test. Does a tap feel instant on the phone?
-// Pass mark: reported audio delay ≤ 60 ms AND it feels instant.
-// Stop mark: over 100 ms, or it feels clearly late → look at a native Android app.
-
-const CHORDS = [
-  { name: 'G', num: '1', bass: 43, notes: [55, 59, 62] },
-  { name: 'D', num: '5', bass: 38, notes: [54, 57, 62] },
-  { name: 'Em', num: '6', bass: 40, notes: [55, 59, 64] },
-  { name: 'C', num: '4', bass: 36, notes: [55, 60, 64] },
-]
-
-type Feel = 'Instant' | 'Slight delay' | 'Clearly late'
-type Output = 'Phone speaker' | 'Wired headphones' | 'Bluetooth'
-type Result = { at: string; output: Output; sound: SoundName; audioMs: number | null; eventMs: number; feel: Feel }
-
-const HISTORY_KEY = 'chordpad.latency.history'
-
-function verdict(audioMs: number | null, feel: Feel) {
-  if (feel === 'Clearly late' || (audioMs !== null && audioMs > 100)) return 'Stop'
-  if (feel === 'Instant' && (audioMs === null || audioMs <= 60)) return 'Pass'
-  return 'Borderline'
-}
+type Panel = null | 'songs' | 'key' | 'settings' | { slot: number }
 
 export default function App() {
-  const [ready, setReady] = useState(false)
-  const [sound, setSound] = useState<SoundName>('piano')
-  const [output, setOutput] = useState<Output>('Phone speaker')
-  const [info, setInfo] = useState<ReturnType<typeof latencyInfo> | null>(null)
-  const [eventMs, setEventMs] = useState<number[]>([])
-  const [current, setCurrent] = useState<string | null>(null)
-  const [history, setHistory] = useState<Result[]>(() => {
-    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? '[]') } catch { return [] }
-  })
-  const lastTap = useRef(0)
+  const [lib, setLib] = useState<Library>(loadLibrary)
+  const [started, setStarted] = useState(false)
+  const [loaded, setLoaded] = useState<[number, number]>([0, 0])
+  const [panel, setPanel] = useState<Panel>(null)
+  const [editing, setEditing] = useState(false)
+  const [playing, setPlaying] = useState<{ slot: number; name: string } | null>(null)
+  const joyDir = useRef<Direction | null>(null)
+  const lastVoicing = useRef<number[] | null>(null)
+  const taps = useRef<number[]>([])
 
-  useEffect(() => { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)) }, [history])
+  const song = lib.songs.find((s) => s.id === lib.currentId) ?? lib.songs[0]
+  const songIndex = lib.songs.indexOf(song)
+
+  useEffect(() => { saveLibrary(lib) }, [lib])
+  useEffect(() => {
+    setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm })
+  }, [song.sound, song.style, song.attack, song.bpm])
+
+  function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
+    setLib((l) => ({
+      ...l,
+      songs: l.songs.map((s) => (s.id === song.id ? (typeof patch === 'function' ? patch(s) : { ...s, ...patch }) : s)),
+    }))
+  }
 
   async function start() {
     await unlock()
-    setInfo(latencyInfo())
-    setReady(true)
+    setStarted(true)
+    loadPiano((d, t) => setLoaded([d, t])).catch(() => setLoaded([-1, 0]))
+    // Keep the screen awake while playing.
+    try { await (navigator as Navigator & { wakeLock?: { request: (t: string) => Promise<unknown> } }).wakeLock?.request('screen') } catch { /* not supported */ }
   }
 
-  function tap(e: React.PointerEvent, i: number) {
+  function sound(slot: number, chord: Chord) {
+    const c = vary(chord, joyDir.current)
+    const v = voiceChord(c, lastVoicing.current, 62 + 12 * song.octave, song.smooth)
+    lastVoicing.current = v.notes
+    playChord(v)
+    setPlaying({ slot, name: chordName(c, song.key) })
+  }
+
+  function tapSlot(e: React.PointerEvent, slot: number) {
     e.preventDefault()
-    const c = CHORDS[i]
-    playChord(c.bass, c.notes, sound)
-    // Time from the touch reaching the browser to our handler running.
-    const handling = Math.max(0, performance.now() - e.timeStamp)
-    lastTap.current = performance.now()
-    navigator.vibrate?.(10)
-    setCurrent(c.name)
-    setEventMs((prev) => [...prev.slice(-19), handling])
-    setInfo(latencyInfo())
+    if (editing) { setPanel({ slot }); return }
+    navigator.vibrate?.(8)
+    sound(slot, song.chords[slot])
   }
 
-  const avgEvent = eventMs.length ? eventMs.reduce((a, b) => a + b, 0) / eventMs.length : 0
-  const audioMs = info ? (info.outputMs !== undefined ? info.baseMs + info.outputMs : null) : null
-
-  function rate(feel: Feel) {
-    setHistory((h) => [
-      { at: new Date().toLocaleString(), output, sound, audioMs: audioMs === null ? null : Math.round(audioMs), eventMs: Math.round(avgEvent), feel },
-      ...h,
-    ].slice(0, 20))
+  function onJoy(d: Direction | null) {
+    joyDir.current = d
+    // Moving the joystick while a chord rings changes that chord.
+    if (d && playing && song.chords[playing.slot]) sound(playing.slot, song.chords[playing.slot])
   }
 
-  if (!ready) {
+  function stop() { stopAll(); setPlaying(null); lastVoicing.current = null }
+
+  function tapTempo() {
+    const now = performance.now()
+    taps.current = [...taps.current.filter((t) => now - t < 2500), now].slice(-5)
+    if (taps.current.length >= 2) {
+      const gaps = taps.current.slice(1).map((t, i) => t - taps.current[i])
+      const bpm = Math.round(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length))
+      updateSong({ bpm: Math.min(200, Math.max(40, bpm)) })
+    }
+  }
+
+  function openSong(id: string) { stop(); setLib((l) => ({ ...l, currentId: id })) }
+
+  if (!started) {
     return (
-      <main className="page center">
-        <p className="eyebrow">Chord Pad · step 1</p>
-        <h1>Latency test</h1>
-        <p className="muted">Checks whether a tap plays sound instantly on this phone. Turn off silent mode and raise the volume first.</p>
-        <button className="primary" onClick={start}>Start audio</button>
+      <main className="start">
+        <p className="eyebrow">Chord Pad</p>
+        <h1>{song.name}</h1>
+        <p className="muted">Key of {keyName(song.key)} · {song.chords.map((c) => chordName(c, song.key)).join('  ')}</p>
+        <button className="primary big" onClick={start}>Tap to start</button>
+        <p className="muted small">Turn off silent mode. Works best with the phone held sideways.</p>
       </main>
     )
   }
 
+  const editingSlot = panel && typeof panel === 'object' ? panel.slot : null
+  const pianoNote = song.sound === 'piano' && loaded[1] > 0 && loaded[0] < loaded[1]
+    ? `Loading piano ${loaded[0]}/${loaded[1]}…` : loaded[0] === -1 ? 'Piano failed to load, using pad' : ''
+
   return (
-    <main className="page">
-      <header className="bar">
-        <div className="seg" role="group" aria-label="Sound">
-          {(['piano', 'pad'] as const).map((s) => (
-            <button key={s} className={sound === s ? 'on' : ''} onClick={() => setSound(s)}>{s === 'piano' ? 'Piano' : 'Pad'}</button>
-          ))}
+    <main className="player">
+      <header className="topbar">
+        <div className="group song-nav">
+          <button aria-label="Previous song" disabled={songIndex === 0} onClick={() => openSong(lib.songs[songIndex - 1].id)}>‹</button>
+          <button className="song-name" onClick={() => setPanel('songs')}>{song.name}</button>
+          <button aria-label="Next song" disabled={songIndex === lib.songs.length - 1} onClick={() => openSong(lib.songs[songIndex + 1].id)}>›</button>
         </div>
-        <div className="seg" role="group" aria-label="Output">
-          {(['Phone speaker', 'Wired headphones', 'Bluetooth'] as const).map((o) => (
-            <button key={o} className={output === o ? 'on' : ''} onClick={() => setOutput(o)}>{o}</button>
-          ))}
+        <div className="group" aria-label="Key and transpose">
+          <button aria-label="Transpose down" onClick={() => updateSong((s) => transposeSong(s, -1))}>−</button>
+          <button onClick={() => setPanel('key')}>Key {keyName(song.key)}</button>
+          <button aria-label="Transpose up" onClick={() => updateSong((s) => transposeSong(s, 1))}>+</button>
         </div>
-        <button onClick={() => { releaseAll(); setCurrent(null) }}>Stop sound</button>
+        <div className="seg">
+          <button className={song.style === 'block' ? 'on' : ''} onClick={() => { stop(); updateSong({ style: 'block' }) }}>Block</button>
+          <button className={song.style === 'arpeggio' ? 'on' : ''} onClick={() => { stop(); updateSong({ style: 'arpeggio' }) }}>Arpeggio</button>
+        </div>
+        {song.style === 'arpeggio' && (
+          <div className="group stepper">
+            <button aria-label="Slower" onClick={() => updateSong({ bpm: Math.max(40, song.bpm - 2) })}>−</button>
+            <button className="bpm" onClick={tapTempo} title="Tap in time to set the tempo">{song.bpm} · tap</button>
+            <button aria-label="Faster" onClick={() => updateSong({ bpm: Math.min(200, song.bpm + 2) })}>+</button>
+          </div>
+        )}
+        <span className="spacer" />
+        <button className={editing ? 'on' : ''} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>
+        <button onClick={() => setPanel('settings')} aria-label="Sound settings">Sound</button>
+        <button onClick={stop}>Stop</button>
       </header>
 
-      <section className="pads">
-        {CHORDS.map((c, i) => (
-          <button key={c.name} className={`pad ${current === c.name ? 'active' : ''}`} onPointerDown={(e) => tap(e, i)}>
-            <span className="chord">{c.name}</span>
-            <span className="num">{c.num}</span>
-          </button>
-        ))}
-      </section>
+      <div className="status">
+        <span className="now">{playing ? playing.name : editing ? 'Tap a chord to change it' : 'Tap a chord'}</span>
+        <span className="muted small">{pianoNote}</span>
+      </div>
 
-      <section className="stats">
-        <Stat label="Audio delay (browser reported)" value={audioMs === null ? 'Not reported' : `${Math.round(audioMs)} ms`} />
-        <Stat label="Touch handling (avg of last 20)" value={eventMs.length ? `${Math.round(avgEvent)} ms` : '–'} />
-        <Stat label="Sample rate" value={info ? `${info.sampleRate} Hz` : '–'} />
-      </section>
-
-      <section className="rate">
-        <p className="muted">Tap the pads in rhythm for 20 seconds, then rate how it felt.</p>
-        <div className="rate-buttons">
-          {(['Instant', 'Slight delay', 'Clearly late'] as const).map((f) => (
-            <button key={f} onClick={() => rate(f)}>{f}</button>
+      <section className="stage">
+        <div className="pads">
+          {song.chords.map((c, i) => (
+            <button key={i} className={`pad ${playing?.slot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
+              <span className="chord">{chordName(c, song.key)}</span>
+              <span className="num">{degreeLabel(c.root, song.key)}</span>
+            </button>
           ))}
+          {editing && song.chords.length < MAX_SLOTS && (
+            <button className="pad add" onClick={() => {
+              updateSong((s) => ({ ...s, chords: [...s.chords, { root: s.key.tonic, quality: 'maj' }] }))
+              setPanel({ slot: song.chords.length })
+            }}>+ Add chord</button>
+          )}
         </div>
-        <p className="muted small">Pass: ≤ 60 ms and feels instant. Stop: over 100 ms or clearly late.</p>
+        <Joystick onChange={onJoy} />
       </section>
 
-      {history.length > 0 && (
-        <section>
-          <table className="history">
-            <thead><tr><th>Output</th><th>Sound</th><th>Audio</th><th>Touch</th><th>Feel</th><th>Result</th></tr></thead>
-            <tbody>
-              {history.map((r, i) => (
-                <tr key={i}>
-                  <td>{r.output}</td><td>{r.sound}</td>
-                  <td>{r.audioMs === null ? '–' : `${r.audioMs} ms`}</td>
-                  <td>{r.eventMs} ms</td><td>{r.feel}</td>
-                  <td className={verdict(r.audioMs, r.feel).toLowerCase()}>{verdict(r.audioMs, r.feel)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <button className="small-btn" onClick={() => setHistory([])}>Clear results</button>
-        </section>
+      {panel === 'songs' && (
+        <SongsPanel
+          lib={lib}
+          onOpen={openSong}
+          onRename={(id, name) => setLib((l) => ({ ...l, songs: l.songs.map((s) => (s.id === id ? { ...s, name } : s)) }))}
+          onMove={(id, by) => setLib((l) => {
+            const songs = [...l.songs]
+            const i = songs.findIndex((s) => s.id === id)
+            ;[songs[i], songs[i + by]] = [songs[i + by], songs[i]]
+            return { ...l, songs }
+          })}
+          onDuplicate={(id) => setLib((l) => {
+            const i = l.songs.findIndex((s) => s.id === id)
+            const songs = [...l.songs]
+            songs.splice(i + 1, 0, duplicateSong(l.songs[i]))
+            return { ...l, songs }
+          })}
+          onDelete={(id) => setLib((l) => {
+            const songs = l.songs.filter((s) => s.id !== id)
+            return { songs, currentId: l.currentId === id ? songs[0].id : l.currentId }
+          })}
+          onAdd={(name) => { stop(); const s = newSong(name, song.key); setLib((l) => ({ songs: [...l.songs, s], currentId: s.id })) }}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'key' && (
+        <KeyPicker
+          current={song.key}
+          onReplace={(k) => updateSong({ key: k, chords: diatonicChords(k) })}
+          onTranspose={(k) => updateSong((s) => ({ ...transposeSong(s, k.tonic - s.key.tonic), key: k }))}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === 'settings' && <SettingsPanel song={song} onChange={(p) => updateSong(p)} onClose={() => setPanel(null)} />}
+      {editingSlot !== null && song.chords[editingSlot] && (
+        <ChordEditor
+          chord={song.chords[editingSlot]}
+          songKey={song.key}
+          onSave={(c) => updateSong((s) => ({ ...s, chords: s.chords.map((x, i) => (i === editingSlot ? c : x)) }))}
+          onDelete={song.chords.length > 1 ? () => updateSong((s) => ({ ...s, chords: s.chords.filter((_, i) => i !== editingSlot) })) : undefined}
+          onClose={() => setPanel(null)}
+        />
       )}
     </main>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="stat">
-      <span className="muted small">{label}</span>
-      <span className="value">{value}</span>
-    </div>
   )
 }
