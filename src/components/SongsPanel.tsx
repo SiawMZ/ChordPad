@@ -5,14 +5,15 @@ import type { Library, Song } from '../state/songs'
 import { Sheet } from './Sheet'
 
 /** Saved songs in setlist order: open, rename, reorder, copy, delete, add. */
-export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelete, onAdd, onImport, onClose }: {
+export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelete, onNew, onPaste, onImport, onClose }: {
   lib: Library
   onOpen: (id: string) => void
   onRename: (id: string, name: string) => void
   onMove: (id: string, by: -1 | 1) => void
   onDuplicate: (id: string) => void
   onDelete: (id: string) => void
-  onAdd: (name: string) => void
+  onNew: () => void
+  onPaste: () => void
   onImport: (song: Song) => void
   onClose: () => void
 }) {
@@ -41,7 +42,6 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
       else { await navigator.clipboard.writeText(url); say('Link copied.') }
     } catch { /* the share sheet was closed */ }
   }
-  const [newName, setNewName] = useState('')
   const [confirmId, setConfirmId] = useState<string | null>(null)
   return (
     <Sheet title="Songs (setlist order)" onClose={onClose}>
@@ -72,10 +72,10 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = '' }} />
       </div>
       {status && <p className="muted small">{status}</p>}
-      <form className="row" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) { onAdd(newName.trim()); setNewName(''); onClose() } }}>
-        <input value={newName} placeholder="New song name" onChange={(e) => setNewName(e.target.value)} />
-        <button type="submit" className="primary">Add song</button>
-      </form>
+      <div className="row">
+        <button className="primary" onClick={onNew}>+ New song</button>
+        <button onClick={onPaste}>Paste chords</button>
+      </div>
     </Sheet>
   )
 }

@@ -61,6 +61,17 @@ export function diatonicChords(key: SongKey): Chord[] {
 }
 
 /**
+ * Chords a new song starts with: the everyday chords of the key.
+ * Major: 1 2m 3m 4 5 6m (the rarely used 7dim is left out).
+ * Minor: 1m 3 4m 5 6 7, with a major 5 (E in A minor), as most songs play it.
+ */
+export function starterChords(key: SongKey): Chord[] {
+  const d = diatonicChords(key)
+  if (key.mode === 'major') return d.slice(0, 6)
+  return [d[0], d[2], d[3], { ...d[4], quality: 'maj' }, d[5], d[6]]
+}
+
+/**
  * The chord's number in the key (1–7), as in the numbered system.
  * Numbers are counted from the major scale of the tonic (so in a minor key, 1 = tonic).
  * Chords outside the key get a b or #, for example b7.

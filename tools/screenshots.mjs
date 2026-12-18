@@ -17,7 +17,7 @@ for (const [name, w, h] of [['landscape', 844, 390], ['portrait', 390, 780]]) {
   await ctx.addInitScript((l) => localStorage.setItem('chordpad.library.v1', JSON.stringify(l)), lib)
   const page = await ctx.newPage()
   await page.goto(`${BASE}/`)
-  await page.getByText('Tap to start').click()
+  await page.locator('.start-song.first').click() // open the current song from the start screen
   await page.waitForTimeout(600)
   await page.locator('.pad').nth(2).dispatchEvent('pointerdown')
   await page.waitForTimeout(500)

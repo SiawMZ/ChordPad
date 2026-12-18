@@ -1,9 +1,10 @@
 // Saved songs and setlist, kept in this browser's localStorage.
 // A song has sections (Intro, Verse, Chorus…). Each section has its own chords,
 // play style, pattern and sound, so one tap on a section tab switches them all.
-import { DEFAULT_JOY_MAP, diatonicChords, transposeChord, type Chord, type JoyMap, type SongKey } from '../music/theory'
+import { DEFAULT_JOY_MAP, starterChords, transposeChord, type Chord, type JoyMap, type SongKey } from '../music/theory'
+import type { PastedSong } from '../music/chordText'
 import type { Attack, PadTone, PlayStyle, SoundName } from '../audio/engine'
-import type { Meter, Pattern } from '../audio/patterns'
+import { DEFAULT_PATTERN, type Meter, type Pattern } from '../audio/patterns'
 
 export type Section = {
   id: string
@@ -35,7 +36,8 @@ export type Song = {
 }
 
 // softPadDefault: set once Warm songs from before Soft became the default were switched.
-export type Library = { songs: Song[]; currentId: string; softPadDefault?: boolean }
+// recent: song ids, most recently played first (for the start screen).
+export type Library = { songs: Song[]; currentId: string; softPadDefault?: boolean; recent?: string[] }
 
 export const MAX_SLOTS = 8
 export const DEFAULT_MIX: Mix = { piano: 0.7, pad: 0.7, reverb: 0.5 }
@@ -48,14 +50,15 @@ export function newSection(name: string, chords: Chord[], from?: Partial<Section
   return { id: newId(), name, chords, style: 'block', pattern: 'flow', sound: 'piano', showKeys: false, ...from }
 }
 
-export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }): Song {
-  const chords = diatonicChords(key)
-  const verse = newSection('Verse', chords)
+export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }, meter: Meter = '4/4', bpm = 80): Song {
+  const chords = starterChords(key)
+  const pattern = DEFAULT_PATTERN[meter]
+  const verse = newSection('Verse', chords, { pattern })
   return {
-    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'soft', keyStrip: 'chord', octave: 0, smooth: true,
+    id: newId(), name, key, meter, bpm, attack: 'quick', padTone: 'soft', keyStrip: 'chord', octave: 0, smooth: true,
     joyMap: { ...DEFAULT_JOY_MAP },
     mix: { ...DEFAULT_MIX },
-    sections: [verse, newSection('Chorus', chords)],
+    sections: [verse, newSection('Chorus', chords, { pattern })],
     sectionId: verse.id,
   }
 }
@@ -89,7 +92,7 @@ export function loadLibrary(): Library {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
-      const lib = JSON.parse(raw) as { songs: Record<string, unknown>[]; currentId: string; softPadDefault?: boolean }
+      const lib = JSON.parse(raw) as { songs: Record<string, unknown>[]; currentId: string; softPadDefault?: boolean; recent?: string[] }
       if (lib.songs?.length) {
         let songs = lib.songs.map(upgrade)
         // Soft became the preferred pad tone: switch songs still on the old default once.
@@ -122,4 +125,23 @@ export function duplicateSong(s: Song): Song {
   const sections = s.sections.map((sec) => ({ ...sec, id: newId() }))
   const idx = s.sections.findIndex((x) => x.id === s.sectionId)
   return { ...s, id: newId(), name: `${s.name} (copy)`, sections, sectionId: sections[Math.max(0, idx)].id }
+}
+
+/** Songs for the start screen: recently played first, then the rest in setlist order. */
+export function songsByRecent(lib: Library): Song[] {
+  const recent = (lib.recent ?? []).map((id) => lib.songs.find((s) => s.id === id)).filter((s): s is Song => !!s)
+  return [...recent, ...lib.songs.filter((s) => !recent.includes(s))]
+}
+
+/** Mark a song as just played. */
+export function markPlayed(lib: Library, id: string): Library {
+  return { ...lib, currentId: id, recent: [id, ...(lib.recent ?? []).filter((x) => x !== id)].slice(0, 50) }
+}
+
+/** A song made from pasted chords: its sections, pads and joystick directions. */
+export function songFromPasted(p: PastedSong): Song {
+  const base = newSong(p.name, p.key, p.meter, p.bpm)
+  const pattern = DEFAULT_PATTERN[p.meter]
+  const sections = p.sections.map((x) => newSection(x.name, x.chords, { pattern }))
+  return { ...base, joyMap: { ...p.joyMap }, sections, sectionId: sections[0].id }
 }

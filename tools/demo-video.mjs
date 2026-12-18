@@ -68,7 +68,7 @@ async function box(selectorOrText) {
 const caption = (t) => page.evaluate((x) => window.__rec.caption(x), t)
 
 // ---- start the app ----
-const startBtn = await box('text=Tap to start')
+const startBtn = await box('.start-song.first') // the current song on the start screen
 await tap(startBtn.x, startBtn.y)
 await sleep(2500) // piano samples load
 await page.evaluate(() => window.__rec.start())

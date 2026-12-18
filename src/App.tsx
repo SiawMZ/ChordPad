@@ -14,18 +14,21 @@ import { KeyStrip } from './components/KeyStrip'
 import { SectionPanel } from './components/SectionPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
+import { StartScreen } from './components/StartScreen'
+import { NewSongSheet } from './components/NewSongSheet'
+import { PasteChordsSheet } from './components/PasteChordsSheet'
 import { SoundSwitch } from './components/SoundSwitch'
-import { chordName, degreeLabel, diatonicChords, keyName, noteName, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { chordName, degreeLabel, diatonicChords, noteName, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import {
-  MAX_SLOTS, currentSection, duplicateSong, loadLibrary, newId, newSection, newSong, saveLibrary, transposeSong,
+  MAX_SLOTS, currentSection, duplicateSong, loadLibrary, markPlayed, newId, newSection, saveLibrary, transposeSong,
   type Library, type Section, type Song,
 } from './state/songs'
 
 // LED colours for sections, like the coloured pads on a hardware controller.
 const SECTION_COLORS = ['#38c8f0', '#5b7cff', '#ffb020', '#ff5aa0', '#4fe08a', '#a77bff', '#ff6a4f', '#2fd6b5']
 
-type Panel = null | 'songs' | 'key' | 'settings' | 'section' | 'touchtest' | { slot: number }
+type Panel = null | 'songs' | 'new' | 'paste' | 'key' | 'settings' | 'section' | 'touchtest' | { slot: number }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number; heavy?: boolean }
 
 export default function App() {
@@ -67,7 +70,7 @@ export default function App() {
       if (!location.hash.startsWith('#song=')) return
       songFromLink().then((shared) => {
         if (shared && window.confirm(`Add the song "${shared.name}" from this link?`)) {
-          setLib((l) => ({ ...l, songs: [...l.songs, shared], currentId: shared.id }))
+          setLib((l) => markPlayed({ ...l, songs: [...l.songs, shared] }, shared.id))
         }
       }).catch((e: Error) => window.alert(e.message))
     }
@@ -93,6 +96,7 @@ export default function App() {
     }))
   }
 
+  // Starts the app from a tap on the start screen (phones need a tap before sound and fullscreen).
   async function start() {
     if (prefs.fullscreen) goFullscreen() // must start from this tap
     await unlock()
@@ -188,7 +192,9 @@ export default function App() {
     }
   }
 
-  function openSong(id: string) { stop(); setLib((l) => ({ ...l, currentId: id })) }
+  function openSong(id: string) { stop(); setLib((l) => markPlayed(l, id)) }
+  /** Add a new song, open it, and remember it as just played. */
+  function addAndOpen(s: Song) { stop(); setLib((l) => markPlayed({ ...l, songs: [...l.songs, s] }, s.id)) }
   // Switching section keeps the ringing chord; the new section starts on the next tap.
   function openSection(id: string) { updateSong({ sectionId: id }) }
   // Keep the active section tab in view when the tabs have to scroll.
@@ -198,13 +204,12 @@ export default function App() {
 
   if (!started) {
     return (
-      <main className="start">
-        <p className="eyebrow">Chord Pad</p>
-        <h1>{song.name}</h1>
-        <p className="muted">Key of {keyName(song.key)} · {song.sections.map((s) => s.name).join(' · ')}</p>
-        <button className="primary big" onClick={start}>Tap to start</button>
-        <p className="muted small">Turn off silent mode. Works best with the phone held sideways.</p>
-      </main>
+      <StartScreen
+        lib={lib}
+        onPlay={(id) => { setLib((l) => markPlayed(l, id)); start() }}
+        onCreate={(s) => { setLib((l) => markPlayed({ ...l, songs: [...l.songs, s] }, s.id)); start() }}
+        onAdd={(s) => setLib((l) => markPlayed({ ...l, songs: [...l.songs, s] }, s.id))}
+      />
     )
   }
 
@@ -333,11 +338,14 @@ export default function App() {
             const songs = l.songs.filter((s) => s.id !== id)
             return { ...l, songs, currentId: l.currentId === id ? songs[0].id : l.currentId }
           })}
-          onAdd={(name) => { stop(); const s = newSong(name, song.key); setLib((l) => ({ ...l, songs: [...l.songs, s], currentId: s.id })) }}
-          onImport={(imported) => { stop(); setLib((l) => ({ ...l, songs: [...l.songs, imported], currentId: imported.id })) }}
+          onNew={() => setPanel('new')}
+          onPaste={() => setPanel('paste')}
+          onImport={addAndOpen}
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === 'new' && <NewSongSheet defaultKey={song.key} onCreate={(s) => { addAndOpen(s); setPanel(null) }} onClose={() => setPanel('songs')} />}
+      {panel === 'paste' && <PasteChordsSheet onCreate={(s) => { addAndOpen(s); setPanel(null) }} onClose={() => setPanel('songs')} />}
       {panel === 'key' && (
         <KeyPicker
           current={song.key}
