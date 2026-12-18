@@ -166,6 +166,10 @@ export default function App() {
   function openSong(id: string) { stop(); setLib((l) => ({ ...l, currentId: id })) }
   // Switching section keeps the ringing chord; the new section starts on the next tap.
   function openSection(id: string) { updateSong({ sectionId: id }) }
+  // Keep the active section tab in view when the tabs have to scroll.
+  useEffect(() => {
+    document.querySelector('.tab.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+  }, [sec.id, started])
 
   if (!started) {
     return (

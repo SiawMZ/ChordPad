@@ -1,0 +1,286 @@
+{
+ "name": "把冷漠变成爱",
+ "key": {
+  "tonic": 2,
+  "mode": "major"
+ },
+ "meter": "4/4",
+ "bpm": 130,
+ "note": "赞美之泉《全新的你》(2000), 万美兰 词 / 游智婷 曲. Chords from the user's chord chart (D major, ♩=130).",
+ "pads": {
+  "D": {
+   "root": 2,
+   "quality": "maj"
+  },
+  "Em": {
+   "root": 4,
+   "quality": "m"
+  },
+  "G": {
+   "root": 7,
+   "quality": "maj"
+  },
+  "A": {
+   "root": 9,
+   "quality": "maj"
+  }
+ },
+ "joyMap": {
+  "up": "seventh",
+  "up-right": "maj7",
+  "right": "add9",
+  "down-right": "bass5",
+  "down": "sus4",
+  "down-left": "bass3",
+  "left": "flip",
+  "up-left": "dom7"
+ },
+ "sections": [
+  {
+   "name": "Intro",
+   "pads": [
+    "D",
+    "Em",
+    "G",
+    "A"
+   ],
+   "style": "arpeggio",
+   "pattern": "p15810",
+   "sound": "layer"
+  },
+  {
+   "name": "Verse",
+   "pads": [
+    "D",
+    "Em",
+    "G",
+    "A"
+   ],
+   "style": "arpeggio",
+   "pattern": "flow",
+   "sound": "piano"
+  },
+  {
+   "name": "Chorus",
+   "pads": [
+    "D",
+    "Em",
+    "G",
+    "A"
+   ],
+   "style": "arpeggio",
+   "pattern": "pop",
+   "sound": "layer"
+  },
+  {
+   "name": "Chorus+",
+   "pads": [
+    "D",
+    "Em",
+    "G",
+    "A"
+   ],
+   "style": "arpeggio",
+   "pattern": "pulse",
+   "sound": "layer"
+  },
+  {
+   "name": "End",
+   "pads": [
+    "D",
+    "Em",
+    "G",
+    "A"
+   ],
+   "style": "block",
+   "pattern": "flow",
+   "sound": "layer"
+  }
+ ],
+ "play": {
+  "D": [
+   "D"
+  ],
+  "D7": [
+   "D",
+   "up"
+  ],
+  "Em": [
+   "Em"
+  ],
+  "G": [
+   "G"
+  ],
+  "G7": [
+   "G",
+   "up"
+  ],
+  "A": [
+   "A"
+  ],
+  "A7": [
+   "A",
+   "up"
+  ]
+ },
+ "parts": {
+  "verse": [
+   [
+    "D"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A"
+   ],
+   [
+    "A7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "D7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "D7"
+   ],
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "A7"
+   ]
+  ],
+  "chorus": [
+   [
+    "D"
+   ],
+   [
+    "D7"
+   ],
+   [
+    "G"
+   ],
+   [
+    "G7"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "D7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "D7"
+   ],
+   [
+    "G"
+   ],
+   [
+    "G7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "A7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "D"
+   ]
+  ],
+  "intro": [
+   [
+    "D"
+   ],
+   [
+    "A7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "A7"
+   ]
+  ],
+  "tag": [
+   [
+    "D"
+   ],
+   [
+    "A7"
+   ],
+   [
+    "D"
+   ],
+   [
+    "D"
+   ]
+  ]
+ },
+ "plan": [
+  {
+   "name": "Intro",
+   "tab": "Intro",
+   "part": "intro"
+  },
+  {
+   "name": "Verse",
+   "tab": "Verse",
+   "part": "verse"
+  },
+  {
+   "name": "Chorus 1",
+   "tab": "Chorus",
+   "part": "chorus"
+  },
+  {
+   "name": "Chorus 2",
+   "tab": "Chorus+",
+   "part": "chorus"
+  },
+  {
+   "name": "Ending",
+   "tab": "End",
+   "part": "tag",
+   "slow": true
+  }
+ ],
+ "metronome": true,
+ "out": "ba-lengmo-demo"
+}

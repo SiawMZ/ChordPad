@@ -131,6 +131,7 @@ export function clearSongLink() {
 
 const C = (root: number, quality: Quality = 'maj'): Chord => ({ root, quality })
 const PAD = { D: C(2), A: C(9), Bm: C(11, 'm'), G: C(7), Em: C(4, 'm'), Fsm: C(6, 'm') }
+const JOY_WORSHIP = { up: 'seventh', 'up-right': 'maj7', right: 'add9', 'down-right': 'bass5', down: 'sus4', 'down-left': 'bass3', left: 'flip', 'up-left': 'dom7' }
 const sec = (name: string, chords: Chord[], style: string, pattern: string, sound: string) => ({ name, chords, style, pattern, sound, showKeys: false })
 
 /** 赞美之泉 as set up in the demo: 5 sections, and joystick directions for A/C#, D/A, D/F#, A7 and B7. */
@@ -138,7 +139,7 @@ export const EXAMPLE_ZANMEI = JSON.stringify({
   format: FORMAT, version: VERSION,
   song: {
     name: '赞美之泉', key: { tonic: 2, mode: 'major' }, meter: '4/4', bpm: 72, attack: 'soft', padTone: 'soft', octave: 0, smooth: true,
-    joyMap: { up: 'seventh', 'up-right': 'maj7', right: 'add9', 'down-right': 'bass5', down: 'sus4', 'down-left': 'bass3', left: 'flip', 'up-left': 'dom7' },
+    joyMap: JOY_WORSHIP,
     mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
     sections: [
       sec('Intro', [PAD.G, PAD.A, PAD.Fsm, PAD.Bm, PAD.Em, PAD.D], 'arpeggio', 'p15810', 'layer'),
@@ -149,3 +150,25 @@ export const EXAMPLE_ZANMEI = JSON.stringify({
     ],
   },
 })
+
+/** 把冷漠变成爱 (D, 4/4, 130): four pads D, Em, G, A; push the joystick up for D7, G7 and A7. */
+export const EXAMPLE_BALENGMO = JSON.stringify({
+  format: FORMAT, version: VERSION,
+  song: {
+    name: '把冷漠变成爱', key: { tonic: 2, mode: 'major' }, meter: '4/4', bpm: 130, attack: 'soft', padTone: 'soft', octave: 0, smooth: true,
+    joyMap: JOY_WORSHIP,
+    mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
+    sections: [
+      sec('Intro', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'p15810', 'layer'),
+      sec('Verse', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'flow', 'piano'),
+      sec('Chorus', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'pop', 'layer'),
+      sec('Chorus+', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'pulse', 'layer'),
+      sec('End', [PAD.D, PAD.Em, PAD.G, PAD.A], 'block', 'flow', 'layer'),
+    ],
+  },
+})
+
+export const EXAMPLES = [
+  { label: '赞美之泉', json: EXAMPLE_ZANMEI },
+  { label: '把冷漠变成爱', json: EXAMPLE_BALENGMO },
+]

@@ -1,0 +1,277 @@
+{
+ "name": "赞美之泉",
+ "key": {
+  "tonic": 2,
+  "mode": "major"
+ },
+ "meter": "4/4",
+ "bpm": 72,
+ "note": "Chords from the user's chord chart; tempo 72 is an estimate.",
+ "pads": {
+  "D": {
+   "root": 2,
+   "quality": "maj"
+  },
+  "A": {
+   "root": 9,
+   "quality": "maj"
+  },
+  "Bm": {
+   "root": 11,
+   "quality": "m"
+  },
+  "G": {
+   "root": 7,
+   "quality": "maj"
+  },
+  "Em": {
+   "root": 4,
+   "quality": "m"
+  },
+  "F#m": {
+   "root": 6,
+   "quality": "m"
+  }
+ },
+ "joyMap": {
+  "up": "seventh",
+  "up-right": "maj7",
+  "right": "add9",
+  "down-right": "bass5",
+  "down": "sus4",
+  "down-left": "bass3",
+  "left": "flip",
+  "up-left": "dom7"
+ },
+ "sections": [
+  {
+   "name": "Intro",
+   "pads": [
+    "G",
+    "A",
+    "F#m",
+    "Bm",
+    "Em",
+    "D"
+   ],
+   "style": "arpeggio",
+   "pattern": "p15810",
+   "sound": "layer"
+  },
+  {
+   "name": "Verse",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "flow",
+   "sound": "piano"
+  },
+  {
+   "name": "Chorus",
+   "pads": [
+    "D",
+    "F#m",
+    "G",
+    "A",
+    "Bm",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "flow",
+   "sound": "layer"
+  },
+  {
+   "name": "Chorus+",
+   "pads": [
+    "D",
+    "F#m",
+    "G",
+    "A",
+    "Bm",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "pulse",
+   "sound": "layer"
+  },
+  {
+   "name": "End",
+   "pads": [
+    "G",
+    "A",
+    "F#m",
+    "Bm",
+    "Em",
+    "D"
+   ],
+   "style": "block",
+   "pattern": "flow",
+   "sound": "layer"
+  }
+ ],
+ "play": {
+  "D": [
+   "D"
+  ],
+  "A/C#": [
+   "A",
+   "down-left"
+  ],
+  "Bm": [
+   "Bm"
+  ],
+  "D/A": [
+   "D",
+   "down-right"
+  ],
+  "G": [
+   "G"
+  ],
+  "D/F#": [
+   "D",
+   "down-left"
+  ],
+  "Em": [
+   "Em"
+  ],
+  "A7": [
+   "A",
+   "up"
+  ],
+  "F#m": [
+   "F#m"
+  ],
+  "B7": [
+   "Bm",
+   "up-left"
+  ]
+ },
+ "parts": {
+  "verse": [
+   [
+    "D",
+    "A/C#"
+   ],
+   [
+    "Bm",
+    "D/A"
+   ],
+   [
+    "G",
+    "D/F#"
+   ],
+   [
+    "Em",
+    "A7"
+   ],
+   [
+    "D",
+    "A/C#"
+   ],
+   [
+    "Bm",
+    "D/A"
+   ],
+   [
+    "G",
+    "A7"
+   ],
+   [
+    "D"
+   ]
+  ],
+  "chorus": [
+   [
+    "D"
+   ],
+   [
+    "F#m"
+   ],
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "G",
+    "A7"
+   ],
+   [
+    "F#m",
+    "B7"
+   ],
+   [
+    "Em",
+    "A7"
+   ],
+   [
+    "D"
+   ]
+  ],
+  "tag": [
+   [
+    "G",
+    "A7"
+   ],
+   [
+    "F#m",
+    "B7"
+   ],
+   [
+    "Em",
+    "A7"
+   ]
+  ]
+ },
+ "plan": [
+  {
+   "name": "Intro",
+   "tab": "Intro",
+   "part": "tag",
+   "then": [
+    [
+     "D"
+    ]
+   ]
+  },
+  {
+   "name": "Verse 1",
+   "tab": "Verse",
+   "part": "verse"
+  },
+  {
+   "name": "Chorus 1",
+   "tab": "Chorus",
+   "part": "chorus"
+  },
+  {
+   "name": "Verse 2",
+   "tab": "Verse",
+   "part": "verse"
+  },
+  {
+   "name": "Chorus 2",
+   "tab": "Chorus+",
+   "part": "chorus"
+  },
+  {
+   "name": "Ending",
+   "tab": "End",
+   "part": "tag",
+   "then": [
+    [
+     "D"
+    ]
+   ],
+   "slow": true
+  }
+ ],
+ "metronome": false,
+ "out": "zanmei-zhiquan-demo"
+}

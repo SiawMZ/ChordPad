@@ -47,27 +47,29 @@ select { font-size: 14px; padding: 7px 8px; }
 
 /* Player */
 .player { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; padding: 8px 10px 10px; }
-.topbar { display: flex; gap: 6px; align-items: center; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.topbar { display: flex; gap: 5px; align-items: center; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .topbar::-webkit-scrollbar { display: none; }
 .topbar button, .topbar select { padding: 7px 9px; font-size: 14px; }
+.topbar select { max-width: 112px; flex-shrink: 0; }
 .spacer { flex: 1; }
 
 /* The screen: like a small OLED display */
 .screen { display: inline-flex; align-items: stretch; background: var(--well); border: 1px solid var(--line); border-radius: 8px; flex-shrink: 0; }
 .screen > button { background: transparent; border: 0; box-shadow: none; color: var(--muted); padding: 4px 7px !important; }
-.screen-main { display: grid; justify-items: start; gap: 0; min-width: 96px; max-width: 150px; padding: 3px 6px !important; color: var(--ink) !important; }
+.screen-main { display: grid; justify-items: start; gap: 0; min-width: 84px; max-width: 120px; padding: 3px 6px !important; color: var(--ink) !important; }
 .screen-song { font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .screen-chord { font: 500 17px/1.15 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--glow); text-shadow: 0 0 8px color-mix(in srgb, var(--glow) 50%, transparent); }
 
 /* Section tabs with an LED dot in each section's colour */
-.tabs { display: inline-flex; gap: 4px; flex-shrink: 0; }
-.tab { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 7px 12px 7px 10px !important; font-size: 14px !important; }
+.tabs { display: inline-flex; gap: 3px; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px 3px; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 6px 10px 6px 8px !important; font-size: 13px !important; flex-shrink: 0; }
 .tab .led { width: 7px; height: 7px; border-radius: 50%; background: var(--led); opacity: 0.35; }
 .tab.on { border-color: var(--led); box-shadow: 0 0 0 1px var(--led), 0 0 12px color-mix(in srgb, var(--led) 40%, transparent); }
 .tab.on .led { opacity: 1; box-shadow: 0 0 6px var(--led); }
 .tab.add { color: var(--muted); border-style: dashed; }
 
-.sound-switch { display: inline-grid; justify-items: center; gap: 3px; min-width: 104px; touch-action: none; padding: 5px 10px !important; }
+.sound-switch { display: inline-grid; justify-items: center; gap: 3px; min-width: 92px; flex-shrink: 0; touch-action: none; padding: 5px 10px !important; }
 .sound-name { font-size: 14px; }
 .sound-dots { display: inline-flex; gap: 5px; }
 .sound-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--pad-edge); }

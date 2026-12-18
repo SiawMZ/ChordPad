@@ -1,43 +1,33 @@
 // Records a video of the real app playing a song, driven by touch input in Chrome.
 // Every action is a tap (or two fingers: joystick + chord) at human pace, so the
-// video shows what is feasible live. Needs the dev server on http://localhost:5173.
-// Run: node tools/demo-video.mjs
+// video shows what is feasible live. Needs the dev server (`npm run dev:https`).
+// Run: node tools/demo-video.mjs songs/<song>.demo.json
 import { chromium } from 'playwright-core'
 // The app's address: BASE=… (default: the https dev server, `npm run dev:https`).
 const BASE = process.env.BASE ?? 'https://localhost:5174'
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
-const SONG = JSON.parse(readFileSync('songs/zanmei-zhiquan.json', 'utf8'))
+// The song file: its set-up (pads, sections, joystick), chart parts and the plan.
+const SONG_FILE = process.argv[2] ?? 'songs/zanmei-zhiquan.demo.json'
+const SONG = JSON.parse(readFileSync(SONG_FILE, 'utf8'))
 const OUT = 'recordings'
 const TMP = `${OUT}/tmp-video`
 const BEAT = 60 / SONG.bpm * 1000
 
-// How a player sets this song up: 5 sections, and joystick directions for the
-// extra chords, so every chord on the chart comes from 6 pads + the joystick.
-const C = (root, quality = 'maj') => ({ root, quality })
-const PADS = { D: C(2), A: C(9), Bm: C(11, 'm'), G: C(7), Em: C(4, 'm'), 'F#m': C(6, 'm') }
-const sec = (id, name, names, style, pattern, sound) => ({ id, name, chords: names.map((n) => PADS[n]), style, pattern, sound })
+// How a player sets the song up: sections of pads, and joystick directions for the
+// extra chords (for example A7 = the A pad with the joystick pushed up).
 const library = {
-  currentId: 'zm',
+  currentId: 'demo',
   songs: [{
-    id: 'zm', name: '赞美之泉', key: { tonic: 2, mode: 'major' }, meter: '4/4', bpm: SONG.bpm, attack: 'soft', octave: 0, smooth: true,
-    joyMap: { up: 'seventh', 'up-right': 'maj7', right: 'add9', 'down-right': 'bass5', down: 'sus4', 'down-left': 'bass3', left: 'flip', 'up-left': 'dom7' },
-    sections: [
-      sec('i', 'Intro', ['G', 'A', 'F#m', 'Bm', 'Em', 'D'], 'arpeggio', 'p15810', 'layer'),
-      sec('v', 'Verse', ['D', 'A', 'Bm', 'G', 'Em'], 'arpeggio', 'flow', 'piano'),
-      sec('c', 'Chorus', ['D', 'F#m', 'G', 'A', 'Bm', 'Em'], 'arpeggio', 'flow', 'layer'),
-      sec('c2', 'Chorus+', ['D', 'F#m', 'G', 'A', 'Bm', 'Em'], 'arpeggio', 'pulse', 'layer'),
-      sec('e', 'End', ['G', 'A', 'F#m', 'Bm', 'Em', 'D'], 'block', 'flow', 'layer'),
-    ],
-    sectionId: 'i',
+    id: 'demo', name: SONG.name, key: SONG.key, meter: SONG.meter, bpm: SONG.bpm, attack: 'soft', padTone: 'soft', octave: 0, smooth: true,
+    joyMap: SONG.joyMap, mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
+    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, showKeys: false })),
+    sectionId: 's0',
   }],
 }
 // Chord on the chart → [pad, joystick direction]
-const PLAY = {
-  D: ['D'], 'A/C#': ['A', 'down-left'], Bm: ['Bm'], 'D/A': ['D', 'down-right'], G: ['G'], 'D/F#': ['D', 'down-left'],
-  Em: ['Em'], A7: ['A', 'up'], 'F#m': ['F#m'], B7: ['Bm', 'up-left'],
-}
+const PLAY = SONG.play
 const DIR_XY = { 'down-left': [-0.25, 0.25], 'down-right': [0.25, 0.25], up: [0, -0.35], 'up-left': [-0.25, -0.25] }
 
 rmSync(TMP, { recursive: true, force: true })
@@ -46,7 +36,7 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 1 })
 await context.addInitScript((lib) => {
   localStorage.setItem('chordpad.library.v1', JSON.stringify(lib))
-  localStorage.setItem('chordpad.prefs.v1', JSON.stringify({ joySize: 'M', joySide: 'right' }))
+  localStorage.setItem('chordpad.prefs.v1', JSON.stringify({ joySize: 'M', joySide: 'right', fullscreen: false }))
 }, library)
 const page = await context.newPage()
 await page.goto(`${BASE}/?record`)
@@ -128,14 +118,15 @@ async function openSection(tab) {
   pads = await readPads()
 }
 
-const plan = [
-  { name: 'Intro', tab: 'Intro', part: 'tag', then: [['D']] },
-  { name: 'Verse 1', tab: 'Verse', part: 'verse' },
-  { name: 'Chorus 1', tab: 'Chorus', part: 'chorus' },
-  { name: 'Verse 2', tab: 'Verse', part: 'verse' },
-  { name: 'Chorus 2', tab: 'Chorus+', part: 'chorus' },
-  { name: 'Ending', tab: 'End', part: 'tag', then: [['D']], slow: true },
-]
+const plan = SONG.plan
+
+// Optional: switch the metronome on (one tap) before the first chord.
+if (SONG.metronome) {
+  const m = await box('.metro-main')
+  await tap(m.x, m.y)
+  await caption('Metronome on (1 tap)')
+  await sleep(800)
+}
 
 t0 = Date.now() + 600
 let ms = 0
@@ -190,8 +181,8 @@ list += `file 'f${String(use.length - 1).padStart(5, '0')}.jpg'\n`
 writeFileSync(`${TMP}/frames.txt`, list)
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', `${TMP}/frames.txt`, '-i', `${TMP}/audio.webm`,
   '-map', '0:v', '-map', '1:a', '-af', 'volume=6dB', '-vf', 'fps=30,scale=844:390', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23',
-  '-c:a', 'aac', '-b:a', '192k', '-shortest', `${OUT}/zanmei-zhiquan-demo.mp4`])
+  '-c:a', 'aac', '-b:a', '192k', '-shortest', `${OUT}/${SONG.out}.mp4`])
 console.log('frames', use.length, 'first frame t', Math.round(frames[0]?.t), 'audioStart', audioStart, 'audio s', ((audioEnd - audioStart) / 1000).toFixed(1))
-writeFileSync(`${OUT}/zanmei-zhiquan-demo-log.json`, JSON.stringify(log, null, 1))
+writeFileSync(`${OUT}/${SONG.out}-log.json`, JSON.stringify(log, null, 1))
 console.log(JSON.stringify(log.filter((l) => l.switch || Math.abs(l.lateMs) > 40), null, 1))
 console.log('max chord lateness ms', Math.max(...log.filter((l) => l.chord).map((l) => l.lateMs)))

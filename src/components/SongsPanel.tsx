@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { EXAMPLE_ZANMEI, exportSongFile, parsePreset, songLink } from '../state/presets'
+import { EXAMPLES, exportSongFile, parsePreset, songLink } from '../state/presets'
 import { keyName } from '../music/theory'
 import type { Library, Song } from '../state/songs'
 import { Sheet } from './Sheet'
@@ -66,7 +66,9 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
       </ol>
       <div className="row">
         <button onClick={() => fileInput.current?.click()}>Import song file</button>
-        <button onClick={() => { const song = parsePreset(EXAMPLE_ZANMEI); onImport(song); say(`Added "${song.name}" (example).`) }}>Add example: 赞美之泉</button>
+        {EXAMPLES.map((ex) => (
+          <button key={ex.label} onClick={() => { const song = parsePreset(ex.json); onImport(song); say(`Added "${song.name}" (example).`) }}>Add example: {ex.label}</button>
+        ))}
         <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = '' }} />
       </div>
       {status && <p className="muted small">{status}</p>}
