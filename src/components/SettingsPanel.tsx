@@ -2,6 +2,7 @@ import { METERS, type Meter } from '../audio/patterns'
 import { DEFAULT_JOY_MAP, DIRECTIONS, VARIATIONS, keyName, type Direction, type Variation } from '../music/theory'
 import type { Prefs } from '../state/prefs'
 import type { Song } from '../state/songs'
+import { goFullscreen } from '../fullscreen'
 import { MidiSettings } from './MidiSettings'
 import { Sheet } from './Sheet'
 
@@ -90,6 +91,21 @@ export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter,
       <div className="seg">
         <button className={prefs.joySide === 'left' ? 'on' : ''} onClick={() => onPrefs({ joySide: 'left' })}>Left</button>
         <button className={prefs.joySide === 'right' ? 'on' : ''} onClick={() => onPrefs({ joySide: 'right' })}>Right</button>
+      </div>
+
+      <h3 className="group-title">Screen and metronome (all songs)</h3>
+      <p className="label">Fullscreen when starting</p>
+      <div className="row">
+        <div className="seg">
+          <button className={prefs.fullscreen ? 'on' : ''} onClick={() => onPrefs({ fullscreen: true })}>On</button>
+          <button className={!prefs.fullscreen ? 'on' : ''} onClick={() => onPrefs({ fullscreen: false })}>Off</button>
+        </div>
+        <button onClick={() => goFullscreen()}>Go fullscreen now</button>
+      </div>
+      <p className="label">Metronome click (phone only, never sent to MIDI)</p>
+      <div className="seg">
+        <button className={!prefs.click ? 'on' : ''} onClick={() => onPrefs({ click: false })}>Lights only</button>
+        <button className={prefs.click ? 'on' : ''} onClick={() => onPrefs({ click: true })}>Lights + click</button>
       </div>
 
       <h3 className="group-title">MIDI out (play through a laptop)</h3>

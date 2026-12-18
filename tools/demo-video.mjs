@@ -3,6 +3,8 @@
 // video shows what is feasible live. Needs the dev server on http://localhost:5173.
 // Run: node tools/demo-video.mjs
 import { chromium } from 'playwright-core'
+// The app's address: BASE=… (default: the https dev server, `npm run dev:https`).
+const BASE = process.env.BASE ?? 'https://localhost:5174'
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
@@ -41,13 +43,13 @@ const DIR_XY = { 'down-left': [-0.25, 0.25], 'down-right': [0.25, 0.25], up: [0,
 rmSync(TMP, { recursive: true, force: true })
 mkdirSync(TMP, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
-const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 1 })
+const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 1 })
 await context.addInitScript((lib) => {
   localStorage.setItem('chordpad.library.v1', JSON.stringify(lib))
   localStorage.setItem('chordpad.prefs.v1', JSON.stringify({ joySize: 'M', joySide: 'right' }))
 }, library)
 const page = await context.newPage()
-await page.goto('http://localhost:5173/?record')
+await page.goto(`${BASE}/?record`)
 const cdp = await context.newCDPSession(page)
 
 // Screen capture with Chrome's own screencast: frames with timestamps.

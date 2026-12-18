@@ -12,7 +12,10 @@ export type Section = {
   style: PlayStyle
   pattern: Pattern // arpeggio / rhythm pattern
   sound: SoundName
+  showKeys: boolean // the key strip under the pads (in Block or Arpeggio)
 }
+
+export type Mix = { piano: number; pad: number; reverb: number } // knob levels, 0–1
 
 export type Song = {
   id: string
@@ -25,6 +28,7 @@ export type Song = {
   octave: number // −2…+2
   smooth: boolean // voice leading on/off
   joyMap: JoyMap // what each joystick direction does in this song
+  mix: Mix
   sections: Section[]
   sectionId: string // the section being played
 }
@@ -33,13 +37,14 @@ export type Song = {
 export type Library = { songs: Song[]; currentId: string; softPadDefault?: boolean }
 
 export const MAX_SLOTS = 8
+export const DEFAULT_MIX: Mix = { piano: 0.7, pad: 0.7, reverb: 0.5 }
 const VALID_PATTERNS: Pattern[] = ['p158', 'p15810', 'flow', 'alberti', 'updown', 'bassChord', 'half', 'pulse', 'pop']
 const STORAGE_KEY = 'chordpad.library.v1'
 
 export const newId = () => Math.random().toString(36).slice(2, 10)
 
 export function newSection(name: string, chords: Chord[], from?: Partial<Section>): Section {
-  return { id: newId(), name, chords, style: 'block', pattern: 'flow', sound: 'piano', ...from }
+  return { id: newId(), name, chords, style: 'block', pattern: 'flow', sound: 'piano', showKeys: false, ...from }
 }
 
 export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }): Song {
@@ -48,13 +53,14 @@ export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }
   return {
     id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'soft', octave: 0, smooth: true,
     joyMap: { ...DEFAULT_JOY_MAP },
+    mix: { ...DEFAULT_MIX },
     sections: [verse, newSection('Chorus', chords)],
     sectionId: verse.id,
   }
 }
 
 /** Bring a saved song up to date (older versions had one set of chords and no sections). */
-function upgrade(raw: Record<string, unknown>): Song {
+export function upgrade(raw: Record<string, unknown>): Song {
   const base = newSong(String(raw.name ?? 'Song'))
   const song = { ...base, ...raw, joyMap: { ...DEFAULT_JOY_MAP, ...(raw.joyMap as object) } } as Song & Record<string, unknown>
   if (!Array.isArray(raw.sections) || !raw.sections.length) {
@@ -66,7 +72,13 @@ function upgrade(raw: Record<string, unknown>): Song {
     song.sections = [main]
     song.sectionId = main.id
   }
-  for (const sec of song.sections) if (!VALID_PATTERNS.includes(sec.pattern)) sec.pattern = 'flow'
+  song.mix = { ...DEFAULT_MIX, ...(raw.mix as object) }
+  for (const sec of song.sections) {
+    if (!VALID_PATTERNS.includes(sec.pattern)) sec.pattern = 'flow'
+    // Manual was Block with the key strip: it is now Block with Keys on.
+    if ((sec.style as string) === 'manual') { sec.style = 'block'; sec.showKeys = true }
+    sec.showKeys ??= false
+  }
   if (!song.sections.some((s) => s.id === song.sectionId)) song.sectionId = song.sections[0].id
   delete song.chords; delete song.style; delete song.pattern; delete song.sound
   return song

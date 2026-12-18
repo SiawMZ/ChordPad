@@ -2,6 +2,8 @@
 // Plays D – Bm – G – A as block chords in each sound/tone. Needs the dev server running.
 // Run: node tools/sound-clips.mjs
 import { chromium } from 'playwright-core'
+// The app's address: BASE=… (default: the https dev server, `npm run dev:https`).
+const BASE = process.env.BASE ?? 'https://localhost:5174'
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 
@@ -15,8 +17,8 @@ const CLIPS = [
   { file: 'piano-plus-warm-pad', sound: 'layer', padTone: 'warm', attack: 'soft' },
 ]
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
-const page = await browser.newPage()
-await page.goto('http://localhost:5173/?record')
+const page = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage()
+await page.goto(`${BASE}/?record`)
 for (const clip of CLIPS) {
   const b64 = await page.evaluate(async (clip) => {
     const e = window.__engine

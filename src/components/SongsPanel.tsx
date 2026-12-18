@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { EXAMPLE_ZANMEI, exportSongFile, parsePreset, songLink } from '../state/presets'
 import { keyName } from '../music/theory'
-import type { Library } from '../state/songs'
+import type { Library, Song } from '../state/songs'
 import { Sheet } from './Sheet'
 
 /** Saved songs in setlist order: open, rename, reorder, copy, delete, add. */
-export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelete, onAdd, onClose }: {
+export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelete, onAdd, onImport, onClose }: {
   lib: Library
   onOpen: (id: string) => void
   onRename: (id: string, name: string) => void
@@ -12,8 +13,34 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
   onDuplicate: (id: string) => void
   onDelete: (id: string) => void
   onAdd: (name: string) => void
+  onImport: (song: Song) => void
   onClose: () => void
 }) {
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [status, setStatus] = useState('')
+  const say = (t: string) => setStatus(t)
+
+  async function importFile(f: File | undefined) {
+    if (!f) return
+    try {
+      const song = parsePreset(await f.text())
+      onImport(song)
+      say(`Added "${song.name}".`)
+    } catch (e) { say((e as Error).message) }
+  }
+  async function exportSong(id: string) {
+    const song = lib.songs.find((x) => x.id === id)!
+    try { say((await exportSongFile(song)) === 'shared' ? 'Shared.' : 'Saved to Downloads.') }
+    catch { /* the share sheet was closed */ }
+  }
+  async function shareLink(id: string) {
+    const song = lib.songs.find((x) => x.id === id)!
+    const url = await songLink(song)
+    try {
+      if (navigator.share) await navigator.share({ title: song.name, url })
+      else { await navigator.clipboard.writeText(url); say('Link copied.') }
+    } catch { /* the share sheet was closed */ }
+  }
   const [newName, setNewName] = useState('')
   const [confirmId, setConfirmId] = useState<string | null>(null)
   return (
@@ -28,6 +55,8 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
               <button aria-label="Move up" disabled={i === 0} onClick={() => onMove(s.id, -1)}>↑</button>
               <button aria-label="Move down" disabled={i === lib.songs.length - 1} onClick={() => onMove(s.id, 1)}>↓</button>
               <button onClick={() => onDuplicate(s.id)}>Copy</button>
+              <button onClick={() => exportSong(s.id)}>Export file</button>
+              <button onClick={() => shareLink(s.id)}>Share link</button>
               {lib.songs.length > 1 && (confirmId === s.id
                 ? <button className="danger" onClick={() => { onDelete(s.id); setConfirmId(null) }}>Confirm delete</button>
                 : <button onClick={() => setConfirmId(s.id)}>Delete</button>)}
@@ -35,6 +64,12 @@ export function SongsPanel({ lib, onOpen, onRename, onMove, onDuplicate, onDelet
           </li>
         ))}
       </ol>
+      <div className="row">
+        <button onClick={() => fileInput.current?.click()}>Import song file</button>
+        <button onClick={() => { const song = parsePreset(EXAMPLE_ZANMEI); onImport(song); say(`Added "${song.name}" (example).`) }}>Add example: 赞美之泉</button>
+        <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { importFile(e.target.files?.[0]); e.target.value = '' }} />
+      </div>
+      {status && <p className="muted small">{status}</p>}
       <form className="row" onSubmit={(e) => { e.preventDefault(); if (newName.trim()) { onAdd(newName.trim()); setNewName(''); onClose() } }}>
         <input value={newName} placeholder="New song name" onChange={(e) => setNewName(e.target.value)} />
         <button type="submit" className="primary">Add song</button>

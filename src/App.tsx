@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { fingerUp, loadPiano, morphChord, playChord, playNote, setLocalSound, setMidiNoteMode, setSettings, stopAll, unlock } from './audio/engine'
+import { beatsPerBar, fingerUp, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock } from './audio/engine'
+import { goFullscreen } from './fullscreen'
+import { Knob } from './components/Knob'
+import { Metronome } from './components/Metronome'
+import { songFromLink } from './state/presets'
 import { setMidiOutput } from './audio/midi'
 import { DEFAULT_PATTERN, PATTERN_GROUPS, patternFits, patternLabel, type Pattern } from './audio/patterns'
 import { ChordEditor } from './components/ChordEditor'
@@ -48,6 +52,22 @@ export default function App() {
 
   useEffect(() => { saveLibrary(lib) }, [lib])
   useEffect(() => { savePrefs(prefs) }, [prefs])
+  useEffect(() => { setMix(song.mix) }, [song.mix])
+  useEffect(() => { setMetronomeClick(prefs.click) }, [prefs.click])
+  // A shared song link (#song=…): offer to add the song, when the app opens or while it is open.
+  useEffect(() => {
+    const check = () => {
+      if (!location.hash.startsWith('#song=')) return
+      songFromLink().then((shared) => {
+        if (shared && window.confirm(`Add the song "${shared.name}" from this link?`)) {
+          setLib((l) => ({ ...l, songs: [...l.songs, shared], currentId: shared.id }))
+        }
+      }).catch((e: Error) => window.alert(e.message))
+    }
+    check()
+    window.addEventListener('hashchange', check)
+    return () => window.removeEventListener('hashchange', check)
+  }, [])
   // New choices are handed to the engine; they start on the next chord tap.
   useEffect(() => {
     setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone })
@@ -67,6 +87,7 @@ export default function App() {
   }
 
   async function start() {
+    if (prefs.fullscreen) goFullscreen() // must start from this tap
     await unlock()
     setStarted(true)
     loadPiano((d, t) => setLoaded([d, t])).catch(() => setLoaded([-1, 0]))
@@ -202,13 +223,11 @@ export default function App() {
             ))}
           </select>
         )}
-        {sec.style === 'arpeggio' && (
-          <button className="bpm" onClick={tapTempo} title="Tap in time to set the tempo">{song.bpm} · tap</button>
-        )}
+        <Metronome bpm={song.bpm} beats={beatsPerBar(song.meter)} onTapTempo={tapTempo} />
       </header>
 
       <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>
-        <div className={`main ${sec.style === 'manual' ? 'with-strip' : ''}`}>
+        <div className={`main ${sec.showKeys ? 'with-strip' : ''}`}>
           <div className="pads">
             {sec.chords.map((c, i) => (
               <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
@@ -225,7 +244,7 @@ export default function App() {
               }}>+ Add chord</button>
             )}
           </div>
-          {sec.style === 'manual' && (() => {
+          {sec.showKeys && (() => {
             // Keys follow the chord that is playing (or the first chord before any tap).
             const c = playing?.chord ?? sec.chords[0]
             const bass = playing?.bass ?? voiceChord(c, null, 62 + 12 * song.octave, song.smooth).bass
@@ -242,11 +261,19 @@ export default function App() {
           </div>
           <Joystick map={song.joyMap} armed={armedView} onChange={onJoy} onRelease={onJoyRelease} />
           {pianoNote && <span className="muted small">{pianoNote}</span>}
+          <div className="knobs">
+            <Knob label="Piano" value={song.mix.piano} reset={0.7} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, piano: v } }))} />
+            <Knob label="Pad" value={song.mix.pad} reset={0.7} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, pad: v } }))} />
+            <Knob label="Reverb" value={song.mix.reverb} reset={0.5} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, reverb: v } }))} />
+            <Knob label="Tempo" value={song.bpm} min={40} max={200} reset={80} format={(v) => `${Math.round(v)}`} onChange={(v) => updateSong({ bpm: Math.round(v) })} />
+          </div>
           {/* A new style starts on the next chord tap; the ringing chord carries on. */}
-          <div className="seg style-switch" role="group" aria-label="Play style">
-            <button className={sec.style === 'block' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'block' })}>Block</button>
-            <button className={sec.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'arpeggio' })}>Arp</button>
-            <button className={sec.style === 'manual' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'manual' })}>Manual</button>
+          <div className="style-row">
+            <div className="seg style-switch" role="group" aria-label="Play style">
+              <button className={sec.style === 'block' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'block' })}>Block</button>
+              <button className={sec.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSection({ style: 'arpeggio' })}>Arp</button>
+            </div>
+            <button className={`keys-toggle ${sec.showKeys ? 'on' : ''}`} aria-pressed={sec.showKeys} onPointerDown={() => updateSection({ showKeys: !sec.showKeys })}>Keys</button>
           </div>
         </div>
       </section>
@@ -270,9 +297,10 @@ export default function App() {
           })}
           onDelete={(id) => setLib((l) => {
             const songs = l.songs.filter((s) => s.id !== id)
-            return { songs, currentId: l.currentId === id ? songs[0].id : l.currentId }
+            return { ...l, songs, currentId: l.currentId === id ? songs[0].id : l.currentId }
           })}
-          onAdd={(name) => { stop(); const s = newSong(name, song.key); setLib((l) => ({ songs: [...l.songs, s], currentId: s.id })) }}
+          onAdd={(name) => { stop(); const s = newSong(name, song.key); setLib((l) => ({ ...l, songs: [...l.songs, s], currentId: s.id })) }}
+          onImport={(imported) => { stop(); setLib((l) => ({ ...l, songs: [...l.songs, imported], currentId: imported.id })) }}
           onClose={() => setPanel(null)}
         />
       )}

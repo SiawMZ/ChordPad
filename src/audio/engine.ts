@@ -2,7 +2,7 @@
 // Block style: a chord rings until the next one. Arpeggio style: a clocked pattern.
 
 export type SoundName = 'piano' | 'pad' | 'layer' // layer = piano with a soft pad underneath
-export type PlayStyle = 'block' | 'arpeggio' | 'manual'
+export type PlayStyle = 'block' | 'arpeggio'
 export type Attack = 'soft' | 'quick'
 export type PadTone = 'warm' | 'air' | 'soft'
 import { allNotesOff, midiOff, midiOn } from './midi'
@@ -16,6 +16,7 @@ let master: GainNode | null = null
 let output: AudioNode | null = null // last node before the speakers
 let pianoBus: GainNode | null = null
 let padBus: GainNode | null = null
+let reverbReturn: GainNode | null = null
 const piano = new Map<number, AudioBuffer>() // sample MIDI note → buffer
 let pianoLoading: Promise<void> | null = null
 
@@ -53,7 +54,7 @@ export function getContext(): AudioContext {
 function buildEffects(c: AudioContext, out: GainNode) {
   const reverb = c.createConvolver()
   reverb.buffer = makeImpulse(c, 2.8)
-  const reverbReturn = c.createGain()
+  reverbReturn = c.createGain()
   reverbReturn.gain.value = 0.5
   reverb.connect(reverbReturn).connect(out)
 
@@ -104,6 +105,14 @@ function makeImpulse(c: AudioContext, seconds: number) {
 export function setLocalSound(on: boolean) {
   getContext()
   master!.gain.value = on ? 0.8 : 0
+}
+
+/** Knob levels (0–1): piano volume, pad volume, reverb amount. */
+export function setMix(m: { piano: number; pad: number; reverb: number }) {
+  getContext()
+  pianoBus!.gain.value = m.piano * 1.4
+  padBus!.gain.value = m.pad * 1.4
+  reverbReturn!.gain.value = m.reverb
 }
 
 /** Also send the notes to MIDI out, when a MIDI device is chosen. */
@@ -325,6 +334,7 @@ function tick() {
 }
 
 function startClockAt(t: number) {
+  realignMetronome(t) // the tap is beat 1 for the metronome too
   if (timer !== null) window.clearInterval(timer)
   nextTime = t
   step = 0
@@ -457,4 +467,76 @@ export function stopAll() {
   manualVoices = []
   padBed = []
   current = null
+}
+
+// ---- Metronome ------------------------------------------------------------------------
+// Beat lights (and an optional click) at the song's tempo. In Arpeggio it follows the
+// pattern: a chord tap is beat 1. In Block it keeps its own steady time.
+
+type BeatListener = (beat: number, beatsPerBar: number) => void
+let metroTimer: number | null = null
+let metroNext = 0 // audio time of the next beat
+let metroBeat = 0 // index of that beat in the bar
+let metroGen = 0 // ignores beat lights scheduled before a realign
+let metroClick = false
+let beatListener: BeatListener | null = null
+
+export function beatsPerBar(m: Meter) { return m === '3/4' ? 3 : m === '2/4' || m === '6/8' ? 2 : 4 }
+const beatSeconds = () => 60 / settings.bpm // BPM counts the beat you would clap (6/8 in 2)
+
+export function onBeat(fn: BeatListener | null) { beatListener = fn }
+export function setMetronomeClick(on: boolean) { metroClick = on }
+export const metronomeRunning = () => metroTimer !== null
+
+function click(t: number, accent: boolean) {
+  const c = getContext()
+  const o = c.createOscillator()
+  o.frequency.value = accent ? 1760 : 1175
+  const g = c.createGain()
+  g.gain.setValueAtTime(0, t)
+  g.gain.linearRampToValueAtTime(accent ? 0.35 : 0.22, t + 0.002)
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.05)
+  o.connect(g).connect(c.destination) // straight to the speaker: not in MIDI, not in the reverb
+  o.start(t)
+  o.stop(t + 0.06)
+}
+
+function metroTick() {
+  const c = getContext()
+  const bpb = beatsPerBar(settings.meter)
+  while (metroNext < c.currentTime + 0.1) {
+    const beat = metroBeat % bpb
+    if (metroClick) click(metroNext, beat === 0)
+    const gen = metroGen
+    const delay = Math.max(0, (metroNext - c.currentTime) * 1000)
+    window.setTimeout(() => { if (gen === metroGen) beatListener?.(beat, bpb) }, delay)
+    metroBeat = beat + 1
+    metroNext += beatSeconds()
+  }
+}
+
+export function startMetronome() {
+  if (metroTimer !== null) return
+  const c = getContext()
+  metroGen++
+  metroNext = c.currentTime + 0.05
+  metroBeat = 0
+  metroTimer = window.setInterval(metroTick, 25)
+  metroTick()
+}
+
+export function stopMetronome() {
+  if (metroTimer !== null) window.clearInterval(metroTimer)
+  metroTimer = null
+  metroGen++
+  beatListener?.(-1, beatsPerBar(settings.meter))
+}
+
+/** Make `t` beat 1 (used when an arpeggio restarts on a chord tap). */
+function realignMetronome(t: number) {
+  if (metroTimer === null) return
+  metroGen++
+  metroNext = t
+  metroBeat = 0
+  metroTick()
 }
