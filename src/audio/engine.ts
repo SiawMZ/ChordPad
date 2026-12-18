@@ -1,22 +1,23 @@
 // Web Audio engine: recorded piano (Salamander Grand Piano, CC BY 3.0) and a synth pad.
 // Block style: a chord rings until the next one. Arpeggio style: a clocked pattern.
 
-export type SoundName = 'piano' | 'pad'
+export type SoundName = 'piano' | 'pad' | 'layer' // layer = piano with a soft pad underneath
 export type PlayStyle = 'block' | 'arpeggio'
 export type Attack = 'soft' | 'quick'
-export type Pattern = 'flow' | 'pop' | 'pulse' | 'updown'
-export type Voicing = { bass: number; notes: number[] }
+import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
+export type { Meter, Pattern, Voicing }
 
-type Voice = { midi: number; gain: GainNode; sources: AudioScheduledSourceNode[] }
+type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; sources: AudioScheduledSourceNode[] }
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 const piano = new Map<number, AudioBuffer>() // sample MIDI note → buffer
 let pianoLoading: Promise<void> | null = null
 
-const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern }
+const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
+let padBed: Voice[] = [] // held pad chord under an arpeggio (Piano + pad)
 let current: Voicing | null = null
 let struckAt = 0 // when the current block chord was struck
 
@@ -86,13 +87,13 @@ function pianoVoice(midi: number, vol: number, t: number): Voice {
   gain.connect(master!)
   const sm = nearestSample(midi)
   const buf = piano.get(sm)
-  if (!buf) return { midi, gain, sources: [] }
+  if (!buf) return padVoice(midi, vol, t, 0.02)
   const src = c.createBufferSource()
   src.buffer = buf
   src.playbackRate.value = Math.pow(2, (midi - sm) / 12)
   src.connect(gain)
   src.start(t)
-  return { midi, gain, sources: [src] }
+  return { midi, kind: 'piano', at: t, gain, sources: [src] }
 }
 
 function padVoice(midi: number, vol: number, t: number, attackSec: number): Voice {
@@ -117,13 +118,18 @@ function padVoice(midi: number, vol: number, t: number, attackSec: number): Voic
   }
   gain.gain.setValueAtTime(0, t)
   gain.gain.linearRampToValueAtTime(vol * 0.5, t + attackSec)
-  return { midi, gain, sources }
+  return { midi, kind: 'pad', at: t, gain, sources }
 }
 
-function voice(midi: number, vol: number, t: number, arp = false) {
-  if (settings.sound === 'piano' && piano.size) return pianoVoice(midi, vol, t)
-  const attack = arp ? 0.02 : settings.attack === 'soft' ? 0.45 : 0.06
-  return padVoice(midi, vol, t, attack)
+const padAttack = () => (settings.attack === 'soft' ? 0.45 : 0.06)
+const pianoReady = () => settings.sound !== 'pad' && piano.size > 0
+
+/** Block chord voices for one note: piano, pad, or both (layer). */
+function blockVoices(midi: number, vol: number, t: number): Voice[] {
+  if (settings.sound === 'pad' || !piano.size) return [padVoice(midi, vol, t, padAttack())]
+  const out = [pianoVoice(midi, vol, t)]
+  if (settings.sound === 'layer') out.push(padVoice(midi, vol * 0.55, t, Math.max(0.25, padAttack())))
+  return out
 }
 
 function release(voices: Voice[], at: number, fade: number) {
@@ -135,69 +141,51 @@ function release(voices: Voice[], at: number, fade: number) {
   }
 }
 
-// ---- Arpeggio patterns -------------------------------------------------------------
-// One bar = 8 eighth notes. Each step lists the notes to strike (empty = rest).
-// `pedal`: notes ring until the chord changes, like holding the sustain pedal.
-
-type Step = { notes: number[]; vel: number }
-
-function buildPattern(p: Pattern, v: Voicing): { steps: Step[]; pedal: boolean } {
-  const b = v.bass
-  const u = v.notes
-  const top = u[u.length - 1]
-  const mid = u[Math.floor(u.length / 2)]
-  const s = (notes: number[], vel = 0.42): Step => ({ notes, vel })
-  const rest = s([], 0)
-  switch (p) {
-    case 'flow': // modern ballad: wide bass (root, 5th, octave) then the chord on top
-      return { pedal: true, steps: [s([b], 0.6), s([b + 7], 0.36), s([b + 12], 0.4), s([u[0]], 0.38), s([mid], 0.4), s([top], 0.42), s([mid], 0.34), s([b + 12], 0.34)] }
-    case 'pop': // 3+3+2 rhythm used in a lot of pop songs
-      return { pedal: false, steps: [s([b, ...u], 0.5), rest, rest, s([b + 12, ...u], 0.4), rest, rest, s(u, 0.38), rest] }
-    case 'pulse': // steady eighth-note chords with the bass on beats 1 and 3
-      return { pedal: false, steps: [s([b, ...u], 0.48), s(u, 0.28), s(u, 0.32), s(u, 0.28), s([b + 12, ...u], 0.42), s(u, 0.28), s(u, 0.32), s(u, 0.28)] }
-    case 'updown':
-    default:
-      return { pedal: true, steps: [s([b], 0.55), ...u.map((n) => s([n])), ...u.slice(1, -1).reverse().map((n) => s([n], 0.36)), s([b + 12], 0.34)].slice(0, 8) }
+/** Silence notes that were scheduled but have not started yet. */
+function cancelFrom(voices: Voice[], from: number) {
+  const keep: Voice[] = []
+  for (const v of voices) {
+    if (v.at >= from - 0.001) {
+      v.gain.gain.cancelScheduledValues(0)
+      v.gain.gain.value = 0
+      v.sources.forEach((s) => { try { s.stop() } catch { /* not started */ } })
+    } else keep.push(v)
   }
-}
-
-export const PATTERN_LABELS: Record<Pattern, string> = {
-  flow: 'Flowing', pop: 'Pop 3-3-2', pulse: 'Pulse', updown: 'Up and down',
+  return keep
 }
 
 // ---- Arpeggio clock ----------------------------------------------------------------
 
 let timer: number | null = null
-let nextTime = 0
-let step = 0
+let nextTime = 0 // start time of the next step to schedule
+let step = 0 // index of that step since the bar started
 
 function tick() {
   const c = getContext()
-  const stepSec = 60 / settings.bpm / 2
+  const stepSec = stepSeconds(settings.meter, settings.bpm)
+  const perBeat = barShape(settings.meter).perBeat
   while (nextTime < c.currentTime + 0.12) {
     if (current) {
-      const { steps, pedal } = buildPattern(settings.pattern, current)
+      const { steps, pedal } = buildBar(settings.pattern, settings.meter, current)
       const st = steps[step % steps.length]
-      // Small human variation in loudness and timing (never earlier than planned).
-      const t = nextTime + (step % 8 === 0 ? 0 : Math.random() * 0.012)
+      // Small human variation: on-beat notes stay exact, others drift a few ms late.
+      const t = nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012)
       for (const midi of st.notes) {
-        const vel = st.vel * (0.9 + Math.random() * 0.2)
-        const v = voice(midi, vel, t, true)
+        const vel = st.vel * (0.92 + Math.random() * 0.16)
+        const v = pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02)
         arpVoices.push(v)
-        if (!pedal) release([v], t + stepSec * 1.6, 0.25)
+        if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
       }
-      if (arpVoices.length > 60) arpVoices = arpVoices.slice(-60)
+      if (arpVoices.length > 80) arpVoices = arpVoices.slice(-80)
     }
     nextTime += stepSec
     step++
   }
 }
 
-/** Start (or restart) the pattern now: the moment of the tap becomes beat 1. */
-function restartClock() {
-  const c = getContext()
+function startClockAt(t: number) {
   if (timer !== null) window.clearInterval(timer)
-  nextTime = c.currentTime + 0.005
+  nextTime = t
   step = 0
   timer = window.setInterval(tick, 25)
   tick()
@@ -208,10 +196,33 @@ function stopClock() {
   timer = null
 }
 
+/**
+ * When should a new chord start? A tap a little before a beat waits for that
+ * beat; any other tap starts now and becomes the new beat 1. The tempo stays steady.
+ */
+function snapTime(now: number) {
+  if (timer === null) return now + 0.005
+  const stepSec = stepSeconds(settings.meter, settings.bpm)
+  const beatSec = stepSec * barShape(settings.meter).perBeat
+  // Time of the beat at or before `now`, worked out from the running grid.
+  const posSteps = step - (nextTime - now) / stepSec
+  const perBeat = barShape(settings.meter).perBeat
+  const beatIndex = Math.floor(posSteps / perBeat)
+  const lastBeat = nextTime - (step - beatIndex * perBeat) * stepSec
+  const frac = (now - lastBeat) / beatSec
+  if (frac > 0.7) return lastBeat + beatSec // early tap: wait for the beat (at most 30% of a beat)
+  return now + 0.005
+}
+
+function startPadBed(v: Voicing, t: number) {
+  release(padBed, t, 0.6)
+  padBed = settings.sound === 'layer' ? v.notes.map((m) => padVoice(m, 0.2, t, 0.35)) : []
+}
+
 // ---- Public API ---------------------------------------------------------------------
 
 function strikeBlock(v: Voicing, t: number) {
-  held = [voice(v.bass, 0.6, t), ...v.notes.map((n) => voice(n, 0.42, t))]
+  held = [...blockVoices(v.bass, 0.6, t), ...v.notes.flatMap((n) => blockVoices(n, 0.42, t))]
   struckAt = t
 }
 
@@ -221,61 +232,75 @@ function strikeBlock(v: Voicing, t: number) {
  */
 export function setSettings(s: Partial<typeof settings>) {
   const prevStyle = settings.style
+  const prevSound = settings.sound
   Object.assign(settings, s)
-  if (!ctx || !s.style || s.style === prevStyle || !current) return
+  if (!ctx || !current) return
   const t = ctx.currentTime
-  if (s.style === 'arpeggio') {
-    release(held, t, 0.5)
-    held = []
-    restartClock()
-  } else {
-    stopClock()
-    release(arpVoices, t, 0.3)
-    arpVoices = []
-    strikeBlock(current, t)
+  if (s.style && s.style !== prevStyle) {
+    if (s.style === 'arpeggio') {
+      release(held, t, 0.5)
+      held = []
+      startPadBed(current, t)
+      startClockAt(t + 0.005)
+    } else {
+      stopClock()
+      release([...arpVoices, ...padBed], t, 0.3)
+      arpVoices = []
+      padBed = []
+      strikeBlock(current, t)
+    }
+  } else if (s.sound && s.sound !== prevSound && settings.style === 'arpeggio') {
+    startPadBed(current, t)
   }
 }
 
-/** Play a new chord. In arpeggio style the tap becomes beat 1 of the pattern. */
+/** Play a new chord. In arpeggio style the change lands on the beat (see snapTime). */
 export function playChord(v: Voicing) {
   const c = getContext()
-  const t = c.currentTime
   current = v
   if (settings.style === 'arpeggio') {
-    release(arpVoices, t, 0.18)
+    const at = snapTime(c.currentTime)
+    arpVoices = cancelFrom(arpVoices, at)
+    release(arpVoices, at, 0.15) // like lifting the sustain pedal on the new chord
     arpVoices = []
-    restartClock()
+    startPadBed(v, at)
+    startClockAt(at)
     return
   }
-  release(held, t, settings.sound === 'pad' ? 0.9 : 0.35)
+  const t = c.currentTime
+  release(held, t, settings.sound === 'piano' ? 0.35 : 0.9)
   strikeBlock(v, t)
 }
 
 /**
- * Change the ringing chord (joystick). Notes shared by both chords keep ringing;
- * only the notes that differ change. Right after a tap (0.25 s) the old notes
- * are cut almost instantly so the two actions sound like one chord.
+ * Change the ringing chord (joystick, right after a tap). Notes shared by both
+ * chords keep ringing; only the notes that differ change. Right after a tap (0.25 s)
+ * the old notes are cut almost instantly so it sounds like one chord.
  */
 export function morphChord(v: Voicing) {
   const c = getContext()
   const t = c.currentTime
   current = v
-  if (settings.style === 'arpeggio') return // the running pattern picks up the new notes
+  if (settings.style === 'arpeggio') {
+    if (settings.sound === 'layer') startPadBed(v, t)
+    return // the running pattern picks up the new notes
+  }
   const wanted = [v.bass, ...v.notes]
   const justStruck = t - struckAt < 0.25
   const keep: Voice[] = []
   const drop: Voice[] = []
-  for (const h of held) (wanted.includes(h.midi) && !keep.some((k) => k.midi === h.midi) ? keep : drop).push(h)
+  for (const h of held) (wanted.includes(h.midi) && !keep.some((k) => k.midi === h.midi && k.kind === h.kind) ? keep : drop).push(h)
   release(drop, t, justStruck ? 0.02 : 0.25)
   const added = wanted.filter((m) => !keep.some((k) => k.midi === m))
-  held = [...keep, ...added.map((m, i) => voice(m, i === 0 && m === v.bass ? 0.6 : justStruck ? 0.42 : 0.34, t))]
+  held = [...keep, ...added.flatMap((m) => blockVoices(m, m === v.bass ? 0.6 : justStruck ? 0.42 : 0.34, t))]
 }
 
 export function stopAll() {
   const c = getContext()
   stopClock()
-  release([...held, ...arpVoices], c.currentTime, 0.4)
+  release([...held, ...arpVoices, ...padBed], c.currentTime, 0.4)
   held = []
   arpVoices = []
+  padBed = []
   current = null
 }

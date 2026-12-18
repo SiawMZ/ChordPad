@@ -10,9 +10,10 @@ export function SettingsPanel({ song, onChange, onClose }: {
       <p className="label">Sound</p>
       <div className="seg">
         <button className={song.sound === 'piano' ? 'on' : ''} onClick={() => onChange({ sound: 'piano' })}>Piano</button>
+        <button className={song.sound === 'layer' ? 'on' : ''} onClick={() => onChange({ sound: 'layer' })}>Piano + pad</button>
         <button className={song.sound === 'pad' ? 'on' : ''} onClick={() => onChange({ sound: 'pad' })}>Pad</button>
       </div>
-      {song.sound === 'pad' && (<>
+      {song.sound !== 'piano' && (<>
         <p className="label">Pad start</p>
         <div className="seg">
           <button className={song.attack === 'quick' ? 'on' : ''} onClick={() => onChange({ attack: 'quick' })}>Quick (rhythmic songs)</button>

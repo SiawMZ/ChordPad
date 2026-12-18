@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { PATTERN_LABELS, loadPiano, morphChord, playChord, setSettings, stopAll, unlock, type Pattern } from './audio/engine'
+import { loadPiano, morphChord, playChord, setSettings, stopAll, unlock } from './audio/engine'
+import { DEFAULT_PATTERN, METERS, PATTERN_GROUPS, patternFits, patternLabel, type Meter, type Pattern } from './audio/patterns'
 import { ChordEditor } from './components/ChordEditor'
 import { Joystick } from './components/Joystick'
 import { KeyPicker } from './components/KeyPicker'
@@ -28,8 +29,8 @@ export default function App() {
 
   useEffect(() => { saveLibrary(lib) }, [lib])
   useEffect(() => {
-    setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm, pattern: song.pattern })
-  }, [song.sound, song.style, song.attack, song.bpm, song.pattern])
+    setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm, pattern: song.pattern, meter: song.meter })
+  }, [song.sound, song.style, song.attack, song.bpm, song.pattern, song.meter])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
@@ -119,10 +120,21 @@ export default function App() {
           <button aria-label="Transpose up" onClick={() => updateSong((s) => transposeSong(s, 1))}>+</button>
         </div>
         {song.style === 'arpeggio' && (
-          <select value={song.pattern} aria-label="Arpeggio pattern" onChange={(e) => updateSong({ pattern: e.target.value as Pattern })}>
-            {(Object.keys(PATTERN_LABELS) as Pattern[]).map((p) => <option key={p} value={p}>{PATTERN_LABELS[p]}</option>)}
+          <select value={song.pattern} aria-label="Pattern" onChange={(e) => updateSong({ pattern: e.target.value as Pattern })}>
+            {PATTERN_GROUPS.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.patterns.filter((p) => patternFits(p, song.meter)).map((p) => <option key={p} value={p}>{patternLabel(p, song.meter)}</option>)}
+              </optgroup>
+            ))}
           </select>
         )}
+        <select value={song.meter} aria-label="Time signature" onChange={(e) => {
+          const meter = e.target.value as Meter
+          // Each time signature starts with the pattern that suits it best.
+          updateSong({ meter, pattern: DEFAULT_PATTERN[meter] })
+        }}>
+          {METERS.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
         {song.style === 'arpeggio' && (
           <div className="group stepper">
             <button aria-label="Slower" onClick={() => updateSong({ bpm: Math.max(40, song.bpm - 2) })}>−</button>
