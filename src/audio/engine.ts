@@ -253,8 +253,8 @@ export function playChord(v: Voicing) {
 
 /**
  * Change the ringing chord (joystick). Notes shared by both chords keep ringing;
- * only the notes that differ change. Right after a tap the old notes are cut
- * almost instantly so the two actions sound like one chord.
+ * only the notes that differ change. Right after a tap (0.25 s) the old notes
+ * are cut almost instantly so the two actions sound like one chord.
  */
 export function morphChord(v: Voicing) {
   const c = getContext()
@@ -262,7 +262,7 @@ export function morphChord(v: Voicing) {
   current = v
   if (settings.style === 'arpeggio') return // the running pattern picks up the new notes
   const wanted = [v.bass, ...v.notes]
-  const justStruck = t - struckAt < 0.15
+  const justStruck = t - struckAt < 0.25
   const keep: Voice[] = []
   const drop: Voice[] = []
   for (const h of held) (wanted.includes(h.midi) && !keep.some((k) => k.midi === h.midi) ? keep : drop).push(h)

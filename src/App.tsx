@@ -18,6 +18,8 @@ export default function App() {
   const [editing, setEditing] = useState(false)
   const [playing, setPlaying] = useState<{ slot: number; name: string } | null>(null)
   const joyDir = useRef<Direction | null>(null)
+  const [joyView, setJoyView] = useState<Direction | null>(null) // shown on the pads
+  const lastTapAt = useRef(0)
   const lastVoicing = useRef<number[] | null>(null)
   const taps = useRef<number[]>([])
 
@@ -57,13 +59,20 @@ export default function App() {
     e.preventDefault()
     if (editing) { setPanel({ slot }); return }
     navigator.vibrate?.(8)
+    lastTapAt.current = performance.now()
     sound(slot, song.chords[slot])
   }
 
+  // How soon after a tap a joystick move still counts as part of that tap.
+  const TAP_JOY_WINDOW_MS = 250
+
   function onJoy(d: Direction | null) {
     joyDir.current = d
-    // Moving the joystick while a chord rings changes that chord.
-    if (d && playing && song.chords[playing.slot]) sound(playing.slot, song.chords[playing.slot], true)
+    setJoyView(d)
+    // The joystick sets up the NEXT tap. It only changes the ringing chord when it
+    // moves right after a tap, so "tap + push together" still sounds like one chord.
+    const justTapped = performance.now() - lastTapAt.current < TAP_JOY_WINDOW_MS
+    if (d && justTapped && playing && song.chords[playing.slot]) sound(playing.slot, song.chords[playing.slot], true)
   }
 
   function stop() { stopAll(); setPlaying(null); lastVoicing.current = null }
@@ -136,7 +145,7 @@ export default function App() {
         <div className="pads">
           {song.chords.map((c, i) => (
             <button key={i} className={`pad ${playing?.slot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
-              <span className="chord">{chordName(c, song.key)}</span>
+              <span className="chord">{chordName(editing ? c : vary(c, joyView), song.key)}</span>
               <span className="num">{degreeLabel(c.root, song.key)}</span>
             </button>
           ))}
