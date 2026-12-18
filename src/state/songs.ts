@@ -25,6 +25,7 @@ export type Song = {
   bpm: number
   attack: Attack
   padTone: PadTone // Warm, Air or Soft
+  keyStrip: 'chord' | 'scale' // key strip: the chord's notes, or the song's scale (melody)
   octave: number // −2…+2
   smooth: boolean // voice leading on/off
   joyMap: JoyMap // what each joystick direction does in this song
@@ -51,7 +52,7 @@ export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }
   const chords = diatonicChords(key)
   const verse = newSection('Verse', chords)
   return {
-    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'soft', octave: 0, smooth: true,
+    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'soft', keyStrip: 'chord', octave: 0, smooth: true,
     joyMap: { ...DEFAULT_JOY_MAP },
     mix: { ...DEFAULT_MIX },
     sections: [verse, newSection('Chorus', chords)],

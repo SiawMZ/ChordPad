@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 
-type Key = { midi: number; degree: string; name: string }
+type Key = { midi: number; degree: string; name: string; octave?: -1 | 0 | 1 }
 
 /**
  * Manual mode keys. Tap single keys, press several at once, or slide a finger
@@ -55,9 +55,10 @@ export function KeyStrip({ keys, onPlay, onRelease }: { keys: Key[]; onPlay: (mi
       onPointerCancel={(e) => lift(e.pointerId)}
     >
       {keys.map((k, i) => (
-        <div key={i} className={`strip-key ${lit.has(i) ? 'lit' : ''} ${i === 0 ? 'bass' : ''}`}>
+        <div key={i} className={`strip-key ${lit.has(i) ? 'lit' : ''} ${i === 0 && k.octave === undefined ? 'bass' : ''}`}>
           <span className="strip-name">{k.name}</span>
-          <span className="strip-degree">{k.degree}</span>
+          {/* 简谱 octave dots: below for a low note, above for a high one */}
+          <span className={`strip-degree ${k.octave === -1 ? 'low' : k.octave === 1 ? 'high' : ''}`}>{k.degree}</span>
         </div>
       ))}
     </div>

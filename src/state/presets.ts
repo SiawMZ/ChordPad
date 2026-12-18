@@ -58,6 +58,7 @@ export function parsePreset(textIn: string): Song {
     bpm: int(s.bpm, 40, 200, 80),
     attack: pick(s.attack, ['soft', 'quick'], 'quick'),
     padTone: pick(s.padTone, PAD_TONES, 'soft'),
+    keyStrip: pick(s.keyStrip, ['chord', 'scale'], 'chord'),
     octave: int(s.octave, -2, 2, 0),
     smooth: s.smooth !== false,
     joyMap,

@@ -424,7 +424,15 @@ export function playChord(v: Voicing) {
   strikeBlock(v, t)
 }
 
-/** Play one note from the key strip. It rings until the chord changes. */
+/** A melody note's finger lifted: let it fade like a piano key without the pedal. */
+export function releaseNote(midi: number) {
+  if (!ctx) return
+  const going = manualVoices.filter((v) => v.midi === midi)
+  release(going, ctx.currentTime, 0.25)
+  manualVoices = manualVoices.filter((v) => v.midi !== midi)
+}
+
+/** Play one note from the key strip. It rings until the chord changes (or releaseNote). */
 export function playNote(midi: number) {
   const c = getContext()
   const t = c.currentTime

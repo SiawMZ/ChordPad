@@ -220,3 +220,21 @@ export function stripKeys(c: Chord, bass: number, count = 8) {
   }
   return keys.map((midi) => ({ midi, degree: DEGREE[mod12(midi - c.root)] ?? '' }))
 }
+
+/**
+ * Scale notes for the key strip (melody): 5̣ 6̣ 7̣ 1 2 3 4 5 6 7 1̇, numbered the 简谱 way.
+ * Minor songs are numbered from their relative major (la-based), as chord sheets do.
+ */
+export function scaleStripKeys(key: SongKey, octave = 0) {
+  const doPc = key.mode === 'major' ? key.tonic : mod12(key.tonic + 3)
+  let doMidi = 60 + doPc
+  if (doMidi > 66) doMidi -= 12 // keep "1" near middle C
+  doMidi += 12 * octave
+  // `octave`: -1 = dot below (low), 1 = dot above (high), drawn by the key strip.
+  const keys: { midi: number; degree: string; octave: -1 | 0 | 1 }[] = []
+  // 5̣ 6̣ 7̣ (below), 1–7, then 1̇
+  for (const [i, oct] of [[4, -1], [5, -1], [6, -1], [0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [0, 1]] as const) {
+    keys.push({ midi: doMidi + MAJOR_STEPS[i] + 12 * oct, degree: String(i + 1), octave: oct })
+  }
+  return keys
+}

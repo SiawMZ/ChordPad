@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { beatsPerBar, fingerUp, heavy, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock } from './audio/engine'
+import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock } from './audio/engine'
 import { goFullscreen } from './fullscreen'
 import { Knob } from './components/Knob'
 import { Metronome } from './components/Metronome'
@@ -15,7 +15,7 @@ import { SectionPanel } from './components/SectionPanel'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
 import { SoundSwitch } from './components/SoundSwitch'
-import { chordName, degreeLabel, diatonicChords, keyName, noteName, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { chordName, degreeLabel, diatonicChords, keyName, noteName, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import {
   MAX_SLOTS, currentSection, duplicateSong, loadLibrary, newId, newSection, newSong, saveLibrary, transposeSong,
@@ -274,7 +274,12 @@ export default function App() {
             )}
           </div>
           {sec.showKeys && (() => {
-            // Keys follow the chord that is playing (or the first chord before any tap).
+            // Scale notes: the song's scale for melodies; notes stop when the finger lifts.
+            if (song.keyStrip === 'scale') {
+              const keys = scaleStripKeys(song.key, song.octave).map((k) => ({ ...k, name: noteName(k.midi, song.key) }))
+              return <KeyStrip keys={keys} onPlay={playNote} onRelease={(m) => { fingerUp(`key:${m}`); releaseNote(m) }} />
+            }
+            // Chord notes follow the chord that is playing (or the first chord before any tap).
             const c = playing?.chord ?? sec.chords[0]
             const bass = playing?.bass ?? voiceChord(c, null, 62 + 12 * song.octave, song.smooth).bass
             const keys = stripKeys(c, bass).map((k) => ({ ...k, name: noteName(k.midi, song.key) }))

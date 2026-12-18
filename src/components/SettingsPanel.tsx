@@ -44,6 +44,12 @@ export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter,
         </span>
       </div>
 
+      <p className="label">Key strip (shown with Keys)</p>
+      <div className="seg">
+        <button className={song.keyStrip !== 'scale' ? 'on' : ''} onClick={() => onChange({ keyStrip: 'chord' })}>Chord notes</button>
+        <button className={song.keyStrip === 'scale' ? 'on' : ''} onClick={() => onChange({ keyStrip: 'scale' })}>Scale notes (melody)</button>
+      </div>
+
       <p className="label">Joystick directions (this song)</p>
       <div className="joy-map">
         {DIRECTIONS.map((d) => (
