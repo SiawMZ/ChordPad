@@ -2,7 +2,7 @@
 // A song has sections (Intro, Verse, Chorus…). Each section has its own chords,
 // play style, pattern and sound, so one tap on a section tab switches them all.
 import { DEFAULT_JOY_MAP, diatonicChords, transposeChord, type Chord, type JoyMap, type SongKey } from '../music/theory'
-import type { Attack, PlayStyle, SoundName } from '../audio/engine'
+import type { Attack, PadTone, PlayStyle, SoundName } from '../audio/engine'
 import type { Meter, Pattern } from '../audio/patterns'
 
 export type Section = {
@@ -21,6 +21,7 @@ export type Song = {
   meter: Meter // time signature
   bpm: number
   attack: Attack
+  padTone: PadTone // Warm, Air or Soft
   octave: number // −2…+2
   smooth: boolean // voice leading on/off
   joyMap: JoyMap // what each joystick direction does in this song
@@ -44,7 +45,7 @@ export function newSong(name: string, key: SongKey = { tonic: 7, mode: 'major' }
   const chords = diatonicChords(key)
   const verse = newSection('Verse', chords)
   return {
-    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', octave: 0, smooth: true,
+    id: newId(), name, key, meter: '4/4', bpm: 80, attack: 'quick', padTone: 'warm', octave: 0, smooth: true,
     joyMap: { ...DEFAULT_JOY_MAP },
     sections: [verse, newSection('Chorus', chords)],
     sectionId: verse.id,

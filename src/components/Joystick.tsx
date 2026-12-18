@@ -46,7 +46,7 @@ export function Joystick({ map, onChange }: { map: JoyMap; onChange: (d: Directi
         const a = (-i * 45 * Math.PI) / 180
         return (
           <span key={d} className={`joy-label ${dir === d ? 'on' : ''}`}
-            style={{ left: `${50 + Math.cos(a) * 40}%`, top: `${50 - Math.sin(a) * 40}%` }}>
+            style={{ left: `${50 + Math.cos(a) * 36}%`, top: `${50 - Math.sin(a) * 36}%` }}>
             {variationLabel(map[d])}
           </span>
         )

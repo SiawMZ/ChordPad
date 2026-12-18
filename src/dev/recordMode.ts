@@ -1,10 +1,14 @@
 // Recording mode (open the app with ?record). Used to make demo videos:
 // captures the app's own sound, shows a dot where each tap lands, and a caption.
+import * as engine from '../audio/engine'
+import * as theory from '../music/theory'
 import { addOutput, getContext } from '../audio/engine'
 
 declare global {
   interface Window {
     __rec?: { start: () => void; stop: () => Promise<string>; caption: (text: string) => void }
+    __engine?: typeof engine
+    __theory?: typeof theory
   }
 }
 
@@ -36,12 +40,16 @@ export function setupRecordMode() {
   caption.style.display = 'none'
   document.body.appendChild(caption)
 
+  // The page's own engine, so recording scripts can play exactly what the app plays.
+  window.__engine = engine
+  window.__theory = theory
   let recorder: MediaRecorder | null = null
-  const chunks: Blob[] = []
+  let chunks: Blob[] = []
+  let dest: MediaStreamAudioDestinationNode | null = null
   window.__rec = {
     start() {
-      const dest = getContext().createMediaStreamDestination()
-      addOutput(dest)
+      chunks = []
+      if (!dest) { dest = getContext().createMediaStreamDestination(); addOutput(dest) }
       recorder = new MediaRecorder(dest.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 192000 })
       recorder.ondataavailable = (e) => chunks.push(e.data)
       recorder.start()

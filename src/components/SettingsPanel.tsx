@@ -55,6 +55,12 @@ export function SettingsPanel({ song, onChange, onTranspose, onOpenKey, onMeter,
       <button className="small-btn" onClick={() => onChange({ joyMap: { ...DEFAULT_JOY_MAP } })}>Reset directions</button>
 
       <h3 className="group-title">Sound</h3>
+      <p className="label">Pad tone</p>
+      <div className="seg">
+        {(['warm', 'air', 'soft'] as const).map((t) => (
+          <button key={t} className={song.padTone === t ? 'on' : ''} onClick={() => onChange({ padTone: t })}>{{ warm: 'Warm', air: 'Air', soft: 'Soft' }[t]}</button>
+        ))}
+      </div>
       <p className="label">Pad start (Pad and Piano + pad)</p>
       <div className="seg">
         <button className={song.attack === 'quick' ? 'on' : ''} onClick={() => onChange({ attack: 'quick' })}>Quick (rhythmic songs)</button>

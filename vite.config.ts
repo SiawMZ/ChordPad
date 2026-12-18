@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'Chord Pad',
         short_name: 'Chord Pad',
         description: 'Play whole chords with one tap to accompany songs.',
-        theme_color: '#efede8',
-        background_color: '#efede8',
+        theme_color: '#17181a',
+        background_color: '#17181a',
         display: 'fullscreen',
         orientation: 'any',
         icons: [

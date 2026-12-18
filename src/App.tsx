@@ -16,6 +16,9 @@ import {
   type Library, type Section, type Song,
 } from './state/songs'
 
+// LED colours for sections, like the coloured pads on a hardware controller.
+const SECTION_COLORS = ['#38c8f0', '#5b7cff', '#ffb020', '#ff5aa0', '#4fe08a', '#a77bff', '#ff6a4f', '#2fd6b5']
+
 type Panel = null | 'songs' | 'key' | 'settings' | 'section' | { slot: number }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number }
 
@@ -42,8 +45,8 @@ export default function App() {
   useEffect(() => { savePrefs(prefs) }, [prefs])
   // New choices are handed to the engine; they start on the next chord tap.
   useEffect(() => {
-    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter })
-  }, [sec.sound, sec.style, sec.pattern, song.attack, song.bpm, song.meter])
+    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone })
+  }, [sec.sound, sec.style, sec.pattern, song.attack, song.bpm, song.meter, song.padTone])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
@@ -79,6 +82,11 @@ export default function App() {
     e.preventDefault()
     if (editing) { setPanel({ slot }); return }
     navigator.vibrate?.(8)
+    // Restart the glow flash on the tapped pad.
+    const el = e.currentTarget as HTMLElement
+    el.classList.remove('flash')
+    void el.offsetWidth
+    el.classList.add('flash')
     lastTapAt.current = performance.now()
     sound(slot, sec.chords[slot])
   }
@@ -129,18 +137,23 @@ export default function App() {
   const litSlot = playing && playing.sectionId === sec.id ? playing.slot : null
 
   return (
-    <main className="player">
+    <main className="player" style={{ '--glow': SECTION_COLORS[secIndex % SECTION_COLORS.length] } as React.CSSProperties}>
       <header className="topbar">
-        <div className="group song-nav">
+        {/* The "screen": song name and the chord that is playing. */}
+        <div className="screen">
           <button aria-label="Previous song" disabled={songIndex === 0} onClick={() => openSong(lib.songs[songIndex - 1].id)}>‹</button>
-          <button className="song-name" onClick={() => setPanel('songs')}>{song.name}</button>
+          <button className="screen-main" onClick={() => setPanel('songs')} aria-label={`Songs. Now: ${song.name}`}>
+            <span className="screen-song">{song.name}</span>
+            <span className="screen-chord">{playing ? playing.name : '—'}</span>
+          </button>
           <button aria-label="Next song" disabled={songIndex === lib.songs.length - 1} onClick={() => openSong(lib.songs[songIndex + 1].id)}>›</button>
         </div>
         <div className="tabs" role="tablist" aria-label="Sections">
-          {song.sections.map((s) => (
+          {song.sections.map((s, i) => (
             <button key={s.id} role="tab" aria-selected={s.id === sec.id} className={`tab ${s.id === sec.id ? 'on' : ''}`}
+              style={{ '--led': SECTION_COLORS[i % SECTION_COLORS.length] } as React.CSSProperties}
               onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : openSection(s.id))}>
-              {s.name}
+              <i className="led" aria-hidden="true" />{s.name}
             </button>
           ))}
           {editing && (

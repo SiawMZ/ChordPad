@@ -4,6 +4,7 @@
 export type SoundName = 'piano' | 'pad' | 'layer' // layer = piano with a soft pad underneath
 export type PlayStyle = 'block' | 'arpeggio' | 'manual'
 export type Attack = 'soft' | 'quick'
+export type PadTone = 'warm' | 'air' | 'soft'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
 
@@ -12,13 +13,15 @@ type Voice = { midi: number; kind: 'piano' | 'pad'; at: number; gain: GainNode; 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let output: AudioNode | null = null // last node before the speakers
+let pianoBus: GainNode | null = null
+let padBus: GainNode | null = null
 const piano = new Map<number, AudioBuffer>() // sample MIDI note → buffer
 let pianoLoading: Promise<void> | null = null
 
 // `settings` = what the player has chosen. `live` = what is sounding now.
 // Choices move into `live` on the next chord tap, so a change never cuts or
 // re-strikes the ringing chord. Tempo (bpm) is the exception: it applies at once.
-const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter }
+const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'warm' as PadTone }
 const live = { ...settings }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
@@ -37,8 +40,63 @@ export function getContext(): AudioContext {
     master.gain.value = 0.8
     master.connect(comp).connect(ctx.destination)
     output = comp
+    buildEffects(ctx, master)
   }
   return ctx
+}
+
+/**
+ * Effects: a generated reverb (a short "room" made from decaying noise) and a
+ * stereo chorus for the pad. The piano gets only a touch of the reverb.
+ */
+function buildEffects(c: AudioContext, out: GainNode) {
+  const reverb = c.createConvolver()
+  reverb.buffer = makeImpulse(c, 2.8)
+  const reverbReturn = c.createGain()
+  reverbReturn.gain.value = 0.5
+  reverb.connect(reverbReturn).connect(out)
+
+  pianoBus = c.createGain()
+  pianoBus.connect(out)
+  const pianoSend = c.createGain()
+  pianoSend.gain.value = 0.12
+  pianoBus.connect(pianoSend).connect(reverb)
+
+  padBus = c.createGain()
+  // Chorus: the dry pad plus two slightly delayed, gently wobbling copies, left and right.
+  padBus.connect(out)
+  for (const [base, rate, pan] of [[0.013, 0.23, -0.7], [0.019, 0.31, 0.7]] as const) {
+    const d = c.createDelay(0.05)
+    d.delayTime.value = base
+    const lfo = c.createOscillator()
+    lfo.frequency.value = rate
+    const depth = c.createGain()
+    depth.gain.value = 0.003
+    lfo.connect(depth).connect(d.delayTime)
+    lfo.start()
+    const p = c.createStereoPanner()
+    p.pan.value = pan
+    const g = c.createGain()
+    g.gain.value = 0.55
+    padBus.connect(d).connect(g).connect(p).connect(out)
+  }
+  const padSend = c.createGain()
+  padSend.gain.value = 0.6
+  padBus.connect(padSend).connect(reverb)
+}
+
+/** A stereo reverb impulse: noise that fades away over `seconds`. */
+function makeImpulse(c: AudioContext, seconds: number) {
+  const len = Math.floor(c.sampleRate * seconds)
+  const buf = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buf.getChannelData(ch)
+    for (let i = 0; i < len; i++) {
+      const t = i / c.sampleRate
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 2.4) * (t < 0.01 ? t / 0.01 : 1)
+    }
+  }
+  return buf
 }
 
 /** Also send the app's sound to another node (used by recording mode). */
@@ -97,7 +155,7 @@ function pianoVoice(midi: number, vol: number, t: number): Voice {
   const c = getContext()
   const gain = c.createGain()
   gain.gain.value = vol
-  gain.connect(master!)
+  gain.connect(pianoBus!)
   const sm = nearestSample(midi)
   const buf = piano.get(sm)
   if (!buf) return padVoice(midi, vol, t, 0.02)
@@ -109,28 +167,52 @@ function pianoVoice(midi: number, vol: number, t: number): Voice {
   return { midi, kind: 'piano', at: t, gain, sources: [src] }
 }
 
+// Pad tones, all made from simple waves (no samples, nothing to license):
+// warm = two detuned saws + a soft triangle, gently filtered;
+// air  = brighter and thinner, with the low end cut, for a shimmering wash;
+// soft = mellow triangles and a sine, like a quiet organ or choir.
+const PAD_TONES: Record<PadTone, { waves: [OscillatorType, number, number][]; cutoff: number; q: number; highpass: number; level: number }> = {
+  warm: { waves: [['sawtooth', -9, 0.28], ['sawtooth', 9, 0.28], ['triangle', -1200, 0.35]], cutoff: 950, q: 0.6, highpass: 60, level: 0.24 },
+  air: { waves: [['sawtooth', -12, 0.22], ['sawtooth', 12, 0.22], ['square', 1200, 0.05]], cutoff: 2600, q: 0.9, highpass: 320, level: 0.5 },
+  soft: { waves: [['triangle', -6, 0.45], ['triangle', 6, 0.45], ['sine', 1200, 0.18]], cutoff: 1800, q: 0.5, highpass: 80, level: 0.18 },
+}
+
 function padVoice(midi: number, vol: number, t: number, attackSec: number): Voice {
   const c = getContext()
+  const tone = PAD_TONES[live.padTone] ?? PAD_TONES.warm
   const gain = c.createGain()
-  gain.connect(master!)
+  gain.connect(padBus!)
+  const hp = c.createBiquadFilter()
+  hp.type = 'highpass'
+  hp.frequency.value = tone.highpass
+  hp.connect(gain)
   const lp = c.createBiquadFilter()
   lp.type = 'lowpass'
-  lp.frequency.value = 1200
-  lp.connect(gain)
-  const sources: OscillatorNode[] = []
-  for (const detune of [-7, 0, 7]) {
+  lp.Q.value = tone.q
+  // The filter opens a little as the note swells, then breathes slowly.
+  lp.frequency.setValueAtTime(tone.cutoff * 0.6, t)
+  lp.frequency.linearRampToValueAtTime(tone.cutoff, t + Math.max(0.3, attackSec * 2))
+  lp.connect(hp)
+  const breathe = c.createOscillator()
+  breathe.frequency.value = 0.18 + Math.random() * 0.08
+  const breatheDepth = c.createGain()
+  breatheDepth.gain.value = tone.cutoff * 0.12
+  breathe.connect(breatheDepth).connect(lp.frequency)
+  breathe.start(t)
+  const sources: AudioScheduledSourceNode[] = [breathe]
+  for (const [type, detune, amp] of tone.waves) {
     const o = c.createOscillator()
-    o.type = 'sawtooth'
+    o.type = type
     o.frequency.value = freq(midi)
     o.detune.value = detune
     const og = c.createGain()
-    og.gain.value = 0.3
+    og.gain.value = amp
     o.connect(og).connect(lp)
     o.start(t)
     sources.push(o)
   }
   gain.gain.setValueAtTime(0, t)
-  gain.gain.linearRampToValueAtTime(vol * 0.5, t + attackSec)
+  gain.gain.linearRampToValueAtTime(vol * tone.level, t + attackSec)
   return { midi, kind: 'pad', at: t, gain, sources }
 }
 
