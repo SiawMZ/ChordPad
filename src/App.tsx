@@ -7,12 +7,14 @@ import { KeyPicker } from './components/KeyPicker'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
 import { chordName, degreeLabel, diatonicChords, keyName, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import { MAX_SLOTS, duplicateSong, loadLibrary, newSong, saveLibrary, transposeSong, type Library, type Song } from './state/songs'
 
 type Panel = null | 'songs' | 'key' | 'settings' | { slot: number }
 
 export default function App() {
   const [lib, setLib] = useState<Library>(loadLibrary)
+  const [prefs, setPrefs] = useState<Prefs>(loadPrefs)
   const [started, setStarted] = useState(false)
   const [loaded, setLoaded] = useState<[number, number]>([0, 0])
   const [panel, setPanel] = useState<Panel>(null)
@@ -28,6 +30,7 @@ export default function App() {
   const songIndex = lib.songs.indexOf(song)
 
   useEffect(() => { saveLibrary(lib) }, [lib])
+  useEffect(() => { savePrefs(prefs) }, [prefs])
   useEffect(() => {
     setSettings({ sound: song.sound, style: song.style, attack: song.attack, bpm: song.bpm, pattern: song.pattern, meter: song.meter })
   }, [song.sound, song.style, song.attack, song.bpm, song.pattern, song.meter])
@@ -144,16 +147,13 @@ export default function App() {
         )}
       </header>
 
-      <div className="status">
-        <span className="now">{playing ? playing.name : editing ? 'Tap a chord to change it' : 'Tap a chord'}</span>
-        <span className="muted small">{pianoNote}</span>
-      </div>
 
-      <section className="stage">
+      <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>
         <div className="pads">
           {song.chords.map((c, i) => (
             <button key={i} className={`pad ${playing?.slot === i ? 'active' : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}>
-              <span className="chord">{chordName(editing ? c : vary(c, joyView), song.key)}</span>
+              {/* The lit pad shows what is actually playing; the others preview the joystick. */}
+              <span className="chord">{!editing && playing?.slot === i ? playing.name : chordName(editing ? c : vary(c, joyView), song.key)}</span>
               <span className="num">{degreeLabel(c.root, song.key)}</span>
             </button>
           ))}
@@ -168,11 +168,12 @@ export default function App() {
           {/* Kept beside the joystick so they are never pushed off-screen. */}
           <div className="tools">
             <button className={editing ? 'on' : ''} onClick={() => setEditing((e) => !e)}>{editing ? 'Done' : 'Edit'}</button>
-            <button onClick={() => setPanel('settings')}>Sound</button>
+            <button onClick={() => setPanel('settings')}>Settings</button>
             <button onClick={stop}>Stop</button>
           </div>
           <Joystick onChange={onJoy} />
           {/* Switching keeps the current chord going in the new style. */}
+          {pianoNote && <span className="muted small">{pianoNote}</span>}
           <div className="seg style-switch" role="group" aria-label="Play style">
             <button className={song.style === 'block' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'block' })}>Block</button>
             <button className={song.style === 'arpeggio' ? 'on' : ''} onPointerDown={() => updateSong({ style: 'arpeggio' })}>Arpeggio</button>
@@ -213,7 +214,7 @@ export default function App() {
           onClose={() => setPanel(null)}
         />
       )}
-      {panel === 'settings' && <SettingsPanel song={song} onChange={(p) => updateSong(p)} onClose={() => setPanel(null)} />}
+      {panel === 'settings' && <SettingsPanel song={song} onChange={(p) => updateSong(p)} prefs={prefs} onPrefs={(p) => setPrefs((x) => ({ ...x, ...p }))} onClose={() => setPanel(null)} />}
       {editingSlot !== null && song.chords[editingSlot] && (
         <ChordEditor
           chord={song.chords[editingSlot]}
