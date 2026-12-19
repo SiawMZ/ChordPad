@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { metronomeRunning, onBeat, startMetronome, stopMetronome } from '../audio/engine'
 
-/** Beat lights at the top right. Tap to start or stop; TAP sets the tempo. */
-export function Metronome({ bpm, beats, onTapTempo }: { bpm: number; beats: number; onTapTempo: () => void }) {
+/** Beat lights at the top right. Tap to start or stop; the Tempo knob sets the speed. */
+export function Metronome({ bpm, beats }: { bpm: number; beats: number }) {
   const [beat, setBeat] = useState(-1)
   const [on, setOn] = useState(metronomeRunning())
   useEffect(() => {
@@ -18,7 +18,6 @@ export function Metronome({ bpm, beats, onTapTempo }: { bpm: number; beats: numb
         </span>
         <span className="metro-bpm">{bpm}</span>
       </button>
-      <button className="metro-tap" onClick={onTapTempo} aria-label="Tap tempo">TAP</button>
     </div>
   )
 }

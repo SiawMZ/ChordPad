@@ -214,7 +214,6 @@ select { font-size: 14px; padding: 7px 8px; }
 .metro-leds i.one.lit { background: #fff; box-shadow: 0 0 10px #fff, 0 0 16px var(--glow); }
 .metro-main:not(.running) .metro-leds i.one { background: color-mix(in srgb, var(--glow) 35%, var(--pad-edge)); }
 .metro-bpm { font: 500 14px ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; }
-.metro-tap { font-size: 11px !important; letter-spacing: 0.08em; color: var(--muted); }
 .style-switch button { flex: 1; padding: 11px 4px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; touch-action: none; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper span { min-width: 2ch; text-align: center; font-variant-numeric: tabular-nums; }

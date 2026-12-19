@@ -53,7 +53,6 @@ export default function App() {
   const HEAVY_WINDOW_MS = 120
   const lastTapAt = useRef(0)
   const lastVoicing = useRef<number[] | null>(null)
-  const taps = useRef<number[]>([])
 
   const song = lib.songs.find((s) => s.id === lib.currentId) ?? lib.songs[0]
   const songIndex = lib.songs.indexOf(song)
@@ -182,16 +181,6 @@ export default function App() {
 
   function stop() { stopAll(); setPlaying(null); lastVoicing.current = null; setArmed(null) }
 
-  function tapTempo() {
-    const now = performance.now()
-    taps.current = [...taps.current.filter((t) => now - t < 2500), now].slice(-5)
-    if (taps.current.length >= 2) {
-      const gaps = taps.current.slice(1).map((t, i) => t - taps.current[i])
-      const bpm = Math.round(60000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length))
-      updateSong({ bpm: Math.min(200, Math.max(40, bpm)) })
-    }
-  }
-
   function openSong(id: string) { stop(); setLib((l) => markPlayed(l, id)) }
   /** Add a new song, open it, and remember it as just played. */
   function addAndOpen(s: Song) { stop(); setLib((l) => markPlayed({ ...l, songs: [...l.songs, s] }, s.id)) }
@@ -257,7 +246,7 @@ export default function App() {
             ))}
           </select>
         )}
-        <Metronome bpm={song.bpm} beats={beatsPerBar(song.meter)} onTapTempo={tapTempo} />
+        <Metronome bpm={song.bpm} beats={beatsPerBar(song.meter)} />
       </header>
 
       <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>

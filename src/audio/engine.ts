@@ -17,6 +17,8 @@ let output: AudioNode | null = null // last node before the speakers
 let pianoBus: GainNode | null = null
 let padBus: GainNode | null = null
 let reverbReturn: GainNode | null = null
+let pianoSend: GainNode | null = null // how much piano goes into the reverb
+let padSend: GainNode | null = null
 const piano = new Map<number, AudioBuffer>() // sample MIDI note → buffer
 let pianoLoading: Promise<void> | null = null
 
@@ -50,7 +52,7 @@ export function getContext(): AudioContext {
 
 /**
  * Effects: a generated reverb (a short "room" made from decaying noise) and a
- * stereo chorus for the pad. The piano gets only a touch of the reverb.
+ * stereo chorus for the pad. The Reverb knob sets how much of each goes into the room.
  */
 function buildEffects(c: AudioContext, out: GainNode) {
   const reverb = c.createConvolver()
@@ -61,8 +63,8 @@ function buildEffects(c: AudioContext, out: GainNode) {
 
   pianoBus = c.createGain()
   pianoBus.connect(out)
-  const pianoSend = c.createGain()
-  pianoSend.gain.value = 0.12
+  pianoSend = c.createGain()
+  pianoSend.gain.value = PIANO_SEND
   pianoBus.connect(pianoSend).connect(reverb)
 
   padBus = c.createGain()
@@ -83,10 +85,20 @@ function buildEffects(c: AudioContext, out: GainNode) {
     g.gain.value = 0.55
     padBus.connect(d).connect(g).connect(p).connect(out)
   }
-  const padSend = c.createGain()
-  padSend.gain.value = 0.6
+  padSend = c.createGain()
+  padSend.gain.value = PAD_SEND
   padBus.connect(padSend).connect(reverb)
 }
+
+// Reverb sends at the knob's middle (50%). Piano samples fade fast, so the piano needs a
+// bigger send than the pad to give a tail of similar size (measured: tools/reverb-check.mjs).
+const PIANO_SEND = 1.0
+const PAD_SEND = 0.6
+/**
+ * Reverb knob → send level. 50% keeps the original sound; the curve rises steeply so the
+ * top of the knob is clearly wetter (4× the middle for both) and 0 is dry.
+ */
+const reverbCurve = (k: number, top: number) => Math.pow(2 * k, Math.log2(top))
 
 /** A stereo reverb impulse: noise that fades away over `seconds`. */
 function makeImpulse(c: AudioContext, seconds: number) {
@@ -113,7 +125,9 @@ export function setMix(m: { piano: number; pad: number; reverb: number }) {
   getContext()
   pianoBus!.gain.value = m.piano * 1.4
   padBus!.gain.value = m.pad * 1.4
-  reverbReturn!.gain.value = m.reverb
+  // The reverb knob turns up the sends (more of each instrument goes into the room).
+  pianoSend!.gain.value = PIANO_SEND * reverbCurve(m.reverb, 4)
+  padSend!.gain.value = PAD_SEND * reverbCurve(m.reverb, 4)
 }
 
 /** Also send the notes to MIDI out, when a MIDI device is chosen. */
