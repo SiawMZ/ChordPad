@@ -147,6 +147,10 @@ select { font-size: 14px; padding: 7px 8px; }
 .cue-tag { font: 500 9px/1 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glow); }
 /* The pad to tap next: a dashed ring (the playing pad has the solid glow), and the joystick arrow it needs */
 .pad { position: relative; }
+.pad.waiting { animation: padwait 420ms ease-in-out infinite alternate; }
+@keyframes padwait { from { border-color: var(--pad-edge); box-shadow: none; } to { border-color: var(--glow); box-shadow: 0 0 14px color-mix(in srgb, var(--glow) 45%, transparent); } }
+.timing-btn { display: grid; justify-items: start; line-height: 1.1; padding: 4px 10px; min-width: 84px; }
+.timing-cap { font-size: 9px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .pad.next:not(.active) { border: 1px dashed var(--glow); }
 .pad.next.active { outline: 1px dashed #fff; outline-offset: 3px; }
 .next-dir {

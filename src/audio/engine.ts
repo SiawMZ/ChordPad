@@ -5,6 +5,8 @@ export type SoundName = 'piano' | 'pad' | 'layer' // layer = piano with a soft p
 export type PlayStyle = 'block' | 'arpeggio'
 export type Attack = 'soft' | 'quick'
 export type PadTone = 'warm' | 'air' | 'soft'
+/** When a tapped chord starts in Arpeggio: at once (the tap is beat 1), or on the next beat or bar of a steady beat. */
+export type Timing = 'free' | 'beat' | 'bar'
 import { allNotesOff, midiOff, midiOn } from './midi'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
@@ -25,7 +27,7 @@ let pianoLoading: Promise<void> | null = null
 // `settings` = what the player has chosen. `live` = what is sounding now.
 // Choices move into `live` on the next chord tap, so a change never cuts or
 // re-strikes the ringing chord. Tempo (bpm) is the exception: it applies at once.
-const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone }
+const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone, timing: 'free' as Timing }
 const live = { ...settings }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
@@ -34,6 +36,10 @@ let padBed: Voice[] = [] // held pad chord under an arpeggio (Piano + pad)
 let current: Voicing | null = null
 let struckAt = 0 // when the current block chord was struck
 let arpBoost = 1 // > 1 after a heavy (two-finger) tap in Arpeggio, until the next chord
+// A chord tapped in Next beat / Next bar timing, waiting for its beat. A newer tap replaces it.
+let pending: { v: Voicing; at: number; choices: typeof settings; heavy: boolean } | null = null
+// How late a tap can be and still count for the beat (or bar) that just passed, in beats.
+const LATE_GRACE_BEATS = 0.25
 
 export function getContext(): AudioContext {
   if (!ctx) {
@@ -330,22 +336,64 @@ function tick() {
   const stepSec = stepSeconds(live.meter, settings.bpm)
   const perBeat = barShape(live.meter).perBeat
   while (nextTime < c.currentTime + 0.12) {
-    if (current) {
-      const { steps, pedal } = buildBar(live.pattern, live.meter, current)
-      const st = steps[step % steps.length]
-      // Small human variation: on-beat notes stay exact, others drift a few ms late.
-      const t = nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012)
-      for (const midi of st.notes) {
-        const vel = Math.min(0.95, st.vel * (0.92 + Math.random() * 0.16) * arpBoost)
-        const v = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel, { autoOff: stepSec * (st.hold ?? 0.9) })
-        arpVoices.push(v)
-        if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
-      }
-      if (arpVoices.length > 80) { release(arpVoices.slice(0, -80), c.currentTime, 0.05); arpVoices = arpVoices.slice(-80) }
-    }
+    // A waiting chord takes over on its beat; the pattern carries on from where it is.
+    if (pending && nextTime >= pending.at - 0.001) applyPending()
+    // Small human variation: on-beat notes stay exact, others drift a few ms late.
+    playStep(step, nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012), stepSec)
     nextTime += stepSec
     step++
   }
+}
+
+/** Schedule step `i` of the pattern (counted from beat 1) at time `t`. */
+function playStep(i: number, t: number, stepSec: number) {
+  if (!current) return
+  const { steps, pedal } = buildBar(live.pattern, live.meter, current)
+  const st = steps[i % steps.length]
+  for (const midi of st.notes) {
+    const vel = Math.min(0.95, st.vel * (0.92 + Math.random() * 0.16) * arpBoost)
+    const v = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel, { autoOff: stepSec * (st.hold ?? 0.9) })
+    arpVoices.push(v)
+    if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
+  }
+  if (arpVoices.length > 80) { release(arpVoices.slice(0, -80), getContext().currentTime, 0.05); arpVoices = arpVoices.slice(-80) }
+}
+
+/** The old chord hands over to a new one at `at`, like lifting the sustain pedal, without restarting the beat. */
+function handOver(v: Voicing, at: number) {
+  release([...held, ...manualVoices], at, 0.3)
+  held = []
+  manualVoices = []
+  arpVoices = cancelFrom(arpVoices, at)
+  release(arpVoices, at, 0.15)
+  arpVoices = []
+  current = v
+  startPadBed(v, at)
+}
+
+function applyPending() {
+  if (!pending) return
+  const p = pending
+  pending = null
+  Object.assign(live, p.choices)
+  arpBoost = p.heavy ? 1.6 : 1
+  handOver(p.v, p.at)
+}
+
+/**
+ * Next beat / Next bar: when should the tapped chord start on the running beat?
+ * Returns the start time and step, or null to start at once (the tap was only a
+ * little late for the beat that just passed).
+ */
+function quantizedStart(now: number, unit: 'beat' | 'bar') {
+  const stepSec = stepSeconds(live.meter, settings.bpm)
+  const shape = barShape(live.meter)
+  const size = unit === 'beat' ? shape.perBeat : shape.steps
+  const pos = step - (nextTime - now) / stepSec // where `now` is, in steps since beat 1
+  const prev = Math.floor(pos / size) * size
+  if ((pos - prev) / shape.perBeat <= LATE_GRACE_BEATS) return { late: true as const, prev, pos, stepSec }
+  const at = nextTime + (prev + size - step) * stepSec
+  return { late: false as const, at, step: prev + size, stepSec }
 }
 
 function startClockAt(t: number) {
@@ -401,11 +449,34 @@ export function setSettings(s: Partial<typeof settings>) {
  * Play a new chord. This is where new choices (style, sound, pattern) take over:
  * whatever was ringing hands over to the new chord in the new style.
  */
-export function playChord(v: Voicing) {
+export function playChord(v: Voicing): number {
   const c = getContext()
   const t = c.currentTime
+  pending = null // a newer tap replaces a chord still waiting
   const prevStyle = live.style
   const styleChanged = settings.style !== prevStyle
+  // Next beat / Next bar: the beat keeps running and the chord waits for it.
+  if (settings.timing !== 'free' && settings.style === 'arpeggio' && !styleChanged && settings.meter === live.meter && timer !== null && current) {
+    const q = quantizedStart(t, settings.timing)
+    if (q.late) {
+      // Just after the beat: start now, replaying the beat's notes, and stay on the beat.
+      Object.assign(live, settings)
+      arpBoost = 1
+      handOver(v, t + 0.005)
+      playStep(q.prev, t + 0.005, q.stepSec)
+      step = Math.ceil(q.pos + 0.01)
+      nextTime = t + (step - q.pos) * q.stepSec
+      return 0
+    }
+    pending = { v, at: q.at, choices: { ...settings }, heavy: false }
+    // Steps already scheduled past that beat were for the old chord: take them back.
+    if (q.at < nextTime - 0.001) {
+      arpVoices = cancelFrom(arpVoices, q.at)
+      nextTime = q.at
+      step = q.step
+    }
+    return q.at - t
+  }
   // Changing to or from Arpeggio: stop the old style's notes at the change.
   if (styleChanged && prevStyle === 'arpeggio') {
     stopClock()
@@ -428,7 +499,7 @@ export function playChord(v: Voicing) {
     arpVoices = []
     startPadBed(v, at)
     startClockAt(at)
-    return
+    return at - t
   }
   // Block and Manual: the chord pad plays the whole chord, ringing until the next one.
   release([...held, ...manualVoices], t, live.sound === 'piano' ? 0.35 : 0.9)
@@ -436,6 +507,7 @@ export function playChord(v: Voicing) {
   release(padBed, t, 0.6)
   padBed = []
   strikeBlock(v, t)
+  return 0
 }
 
 /** A melody note's finger lifted: let it fade like a piano key without the pedal. */
@@ -466,6 +538,7 @@ export function playNote(midi: number) {
 export function heavy() {
   if (!ctx || !current) return
   const t = ctx.currentTime
+  if (pending) { pending.heavy = true; return }
   if (live.style === 'arpeggio') { arpBoost = 1.6; return }
   for (const v of held) {
     v.gain.gain.cancelScheduledValues(t)
@@ -484,6 +557,7 @@ export function heavy() {
 export function morphChord(v: Voicing) {
   const c = getContext()
   const t = c.currentTime
+  if (pending) { pending.v = v; return } // still waiting: it starts as the new chord
   current = v
   if (live.style === 'arpeggio') {
     if (live.sound === 'layer') startPadBed(v, t)
@@ -502,6 +576,7 @@ export function morphChord(v: Voicing) {
 export function stopAll() {
   const c = getContext()
   stopClock()
+  pending = null
   release([...held, ...arpVoices, ...manualVoices, ...padBed], c.currentTime, 0.4)
   allNotesOff()
   held = []

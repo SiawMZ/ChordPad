@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock } from './audio/engine'
+import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock, type Timing } from './audio/engine'
 import { goFullscreen } from './fullscreen'
 import { Knob } from './components/Knob'
 import { Metronome } from './components/Metronome'
@@ -30,6 +30,10 @@ import {
 // LED colours for sections, like the coloured pads on a hardware controller.
 const SECTION_COLORS = ['#38c8f0', '#5b7cff', '#ffb020', '#ff5aa0', '#4fe08a', '#a77bff', '#ff6a4f', '#2fd6b5']
 
+// Chord timing in Arpeggio: Free (the tap is beat 1), or wait for the next beat or bar.
+const TIMING_LABEL: Record<Timing, string> = { free: 'Free', beat: 'Next beat', bar: 'Next bar' }
+const TIMING_NEXT: Record<Timing, Timing> = { free: 'beat', beat: 'bar', bar: 'free' }
+
 type Panel = null | 'songs' | 'new' | 'paste' | 'key' | 'settings' | 'section' | 'touchtest' | { slot: number }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number; heavy?: boolean }
 
@@ -56,6 +60,9 @@ export default function App() {
   const lastTapAt = useRef(0)
   const lastVoicing = useRef<number[] | null>(null)
   // Next-chord reminder: where the player is in the current section's chord order.
+  // A chord waiting for its beat (Next beat / Next bar): its pad blinks until it starts.
+  const [waitSlot, setWaitSlot] = useState<number | null>(null)
+  const waitTimer = useRef<number | undefined>(undefined)
   const [cueState, setCueState] = useState<Cue & { sectionId: string }>({ sectionId: '', next: 0, now: null })
 
   const song = lib.songs.find((s) => s.id === lib.currentId) ?? lib.songs[0]
@@ -87,8 +94,8 @@ export default function App() {
   }, [])
   // New choices are handed to the engine; they start on the next chord tap.
   useEffect(() => {
-    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone })
-  }, [sec.sound, sec.style, sec.pattern, song.attack, song.bpm, song.meter, song.padTone])
+    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone, timing: sec.timing ?? 'free' })
+  }, [sec.sound, sec.style, sec.pattern, sec.timing, song.attack, song.bpm, song.meter, song.padTone])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
@@ -122,7 +129,12 @@ export default function App() {
     const v = voiceChord(c, lastVoicing.current, 62 + 12 * song.octave, song.smooth)
     lastVoicing.current = v.notes
     if (morph) morphChord(v)
-    else playChord(v)
+    else {
+      const delay = playChord(v)
+      window.clearTimeout(waitTimer.current)
+      setWaitSlot(delay > 0.04 ? slot : null)
+      if (delay > 0.04) waitTimer.current = window.setTimeout(() => setWaitSlot(null), delay * 1000)
+    }
     setPlaying({ sectionId: sec.id, slot, base, chord: c, name: chordName(c, song.key), bass: v.bass })
     return c
   }
@@ -189,7 +201,7 @@ export default function App() {
     if (!f || f.count === 0) fingerUp('pad') // MIDI notes end when the last finger lifts
   }
 
-  function stop() { stopAll(); setPlaying(null); lastVoicing.current = null; setArmed(null) }
+  function stop() { stopAll(); setPlaying(null); setWaitSlot(null); lastVoicing.current = null; setArmed(null) }
 
   function openSong(id: string) { stop(); setLib((l) => markPlayed(l, id)) }
   /** Add a new song, open it, and remember it as just played. */
@@ -258,6 +270,12 @@ export default function App() {
             ))}
           </select>
         )}
+        {sec.style === 'arpeggio' && (
+          <button className="timing-btn" aria-label={`Chord timing: ${TIMING_LABEL[sec.timing ?? 'free']}. Tap to change.`}
+            onClick={() => updateSection({ timing: TIMING_NEXT[sec.timing ?? 'free'] })}>
+            <span className="timing-cap">Change</span>{TIMING_LABEL[sec.timing ?? 'free']}
+          </button>
+        )}
         <Metronome bpm={song.bpm} beats={beatsPerBar(song.meter)} />
       </header>
 
@@ -269,7 +287,7 @@ export default function App() {
           )}
           <div className="pads">
             {sec.chords.map((c, i) => (
-              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${litSlot === i && playing?.heavy ? 'heavy' : ''} ${flash?.slot === i && !editing ? `${flash.heavy ? 'heavy-flash' : 'flash'}-${flash.n % 2 ? 'a' : 'b'}` : ''} ${editing ? 'editing' : ''} ${nextTarget?.slot === i ? 'next' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
+              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${litSlot === i && playing?.heavy ? 'heavy' : ''} ${flash?.slot === i && !editing ? `${flash.heavy ? 'heavy-flash' : 'flash'}-${flash.n % 2 ? 'a' : 'b'}` : ''} ${editing ? 'editing' : ''} ${nextTarget?.slot === i ? 'next' : ''} ${waitSlot === i && litSlot === i ? 'waiting' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
                 onPointerUp={() => padLift(i)} onPointerCancel={() => padLift(i)}>
                 {/* The lit pad shows what is actually playing; the others preview the joystick. */}
                 <span className="chord">{!editing && litSlot === i ? playing!.name : chordName(editing ? c : vary(c, joyView, song.joyMap), song.key)}</span>
