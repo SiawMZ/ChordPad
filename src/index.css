@@ -84,6 +84,11 @@ select { font-size: 14px; padding: 7px 8px; }
   border: 1px solid var(--pad-edge); border-radius: 8px; padding: 10px; min-height: 150px; resize: vertical; width: 100%;
 }
 .paste-error { color: var(--danger); margin: 0; }
+.order-box {
+  font: 14px/1.45 ui-monospace, Consolas, monospace; color: var(--ink); background: var(--well);
+  border: 1px solid var(--pad-edge); border-radius: 8px; padding: 8px 10px; resize: vertical; width: 100%;
+}
+.warn { color: #ffb020; margin: 4px 0 0; }
 .paste-preview { display: grid; gap: 6px; }
 .paste-section { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: grid; gap: 6px; background: var(--pad); }
 .paste-section-name { margin: 0; font-size: 12px; color: var(--glow); letter-spacing: 0.06em; text-transform: uppercase; }
@@ -127,6 +132,27 @@ select { font-size: 14px; padding: 7px 8px; }
 .stage.joy-left .side { order: -1; }
 .main { display: grid; grid-template-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }
 .main.with-strip { grid-template-rows: minmax(0, 1fr) clamp(56px, 24vh, 96px); }
+.main.with-cue { grid-template-rows: auto minmax(0, 1fr); }
+.main.with-cue.with-strip { grid-template-rows: auto minmax(0, 1fr) clamp(56px, 24vh, 96px); }
+
+/* Next-chord reminder: the section's chords in order; tap one to jump there */
+.cue { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px; }
+.cue::-webkit-scrollbar { display: none; }
+.cue-chip {
+  flex: none; display: flex; align-items: baseline; gap: 5px; padding: 3px 10px; border-radius: 999px;
+  font: 500 14px/1.3 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--muted); background: transparent; border: 1px solid transparent;
+}
+.cue-chip.now { color: var(--glow); }
+.cue-chip.next { color: #fff; border-color: var(--glow); box-shadow: 0 0 10px color-mix(in srgb, var(--glow) 35%, transparent); }
+.cue-tag { font: 500 9px/1 system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: var(--glow); }
+/* The pad to tap next: a dashed ring (the playing pad has the solid glow), and the joystick arrow it needs */
+.pad { position: relative; }
+.pad.next:not(.active) { border: 1px dashed var(--glow); }
+.pad.next.active { outline: 1px dashed #fff; outline-offset: 3px; }
+.next-dir {
+  position: absolute; top: 6px; right: 8px; font-size: 15px; line-height: 1; padding: 3px 6px; border-radius: 999px;
+  color: #0b0c0d; background: var(--glow); box-shadow: 0 0 8px var(--glow);
+}
 
 /* Pads: dark rubber; a bright flash on tap, a steady glow while the chord rings */
 .pads { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 8px; min-height: 0; }

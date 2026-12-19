@@ -14,6 +14,7 @@ export type Section = {
   pattern: Pattern // arpeggio / rhythm pattern
   sound: SoundName
   showKeys: boolean // the key strip under the pads (in Block or Arpeggio)
+  order?: Chord[] // the chords in the order they're played, for the next-chord reminder
 }
 
 export type Mix = { piano: number; pad: number; reverb: number } // knob levels, 0–1
@@ -117,7 +118,11 @@ export function transposeSong(s: Song, semis: number): Song {
   return {
     ...s,
     key: { ...s.key, tonic: (((s.key.tonic + semis) % 12) + 12) % 12 },
-    sections: s.sections.map((sec) => ({ ...sec, chords: sec.chords.map((c) => transposeChord(c, semis)) })),
+    sections: s.sections.map((sec) => ({
+      ...sec,
+      chords: sec.chords.map((c) => transposeChord(c, semis)),
+      order: sec.order?.map((c) => transposeChord(c, semis)),
+    })),
   }
 }
 
@@ -142,6 +147,6 @@ export function markPlayed(lib: Library, id: string): Library {
 export function songFromPasted(p: PastedSong): Song {
   const base = newSong(p.name, p.key, p.meter, p.bpm)
   const pattern = DEFAULT_PATTERN[p.meter]
-  const sections = p.sections.map((x) => newSection(x.name, x.chords, { pattern }))
+  const sections = p.sections.map((x) => newSection(x.name, x.chords, { pattern, order: x.order }))
   return { ...base, joyMap: { ...p.joyMap }, sections, sectionId: sections[0].id }
 }

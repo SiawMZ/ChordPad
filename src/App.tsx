@@ -18,6 +18,8 @@ import { StartScreen } from './components/StartScreen'
 import { NewSongSheet } from './components/NewSongSheet'
 import { PasteChordsSheet } from './components/PasteChordsSheet'
 import { SoundSwitch } from './components/SoundSwitch'
+import { CueStrip } from './components/CueStrip'
+import { ARROWS, advance, targetFor, type Cue } from './music/cue'
 import { chordName, degreeLabel, diatonicChords, noteName, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import {
@@ -53,11 +55,17 @@ export default function App() {
   const HEAVY_WINDOW_MS = 120
   const lastTapAt = useRef(0)
   const lastVoicing = useRef<number[] | null>(null)
+  // Next-chord reminder: where the player is in the current section's chord order.
+  const [cueState, setCueState] = useState<Cue & { sectionId: string }>({ sectionId: '', next: 0, now: null })
 
   const song = lib.songs.find((s) => s.id === lib.currentId) ?? lib.songs[0]
   const songIndex = lib.songs.indexOf(song)
   const sec = currentSection(song)
   const secIndex = song.sections.indexOf(sec)
+  const order = sec.order ?? []
+  // A new section (or song) starts its reminder from the top.
+  const cue: Cue = cueState.sectionId === sec.id && cueState.next < Math.max(1, order.length) ? cueState : { next: 0, now: null }
+  const setCue = (c: Cue) => setCueState({ ...c, sectionId: sec.id })
 
   useEffect(() => { saveLibrary(lib) }, [lib])
   useEffect(() => { savePrefs(prefs) }, [prefs])
@@ -116,6 +124,7 @@ export default function App() {
     if (morph) morphChord(v)
     else playChord(v)
     setPlaying({ sectionId: sec.id, slot, base, chord: c, name: chordName(c, song.key), bass: v.bass })
+    return c
   }
 
   function flashPad(slot: number, isHeavy: boolean) {
@@ -140,7 +149,8 @@ export default function App() {
     navigator.vibrate?.(8)
     flashPad(slot, false)
     lastTapAt.current = performance.now()
-    sound(slot, sec.chords[slot])
+    const played = sound(slot, sec.chords[slot])
+    if (order.length) setCue(advance(order, sec.chords, song.joyMap, cue, slot, played))
     if (joyDir.current) usedInHold.current = true
     else if (armed.current) setArmed(null) // an armed direction is used once
   }
@@ -206,6 +216,8 @@ export default function App() {
   const pianoNote = sec.sound !== 'pad' && loaded[1] > 0 && loaded[0] < loaded[1]
     ? `Loading piano ${loaded[0]}/${loaded[1]}…` : loaded[0] === -1 ? 'Piano failed to load, using pad' : ''
   const litSlot = playing && playing.sectionId === sec.id ? playing.slot : null
+  const showCue = order.length > 0 && !editing
+  const nextTarget = showCue ? targetFor(order[cue.next], sec.chords, song.joyMap) : null
 
   return (
     <main className="player" style={{ '--glow': SECTION_COLORS[secIndex % SECTION_COLORS.length] } as React.CSSProperties}>
@@ -223,7 +235,7 @@ export default function App() {
           {song.sections.map((s, i) => (
             <button key={s.id} role="tab" aria-selected={s.id === sec.id} className={`tab ${s.id === sec.id ? 'on' : ''}`}
               style={{ '--led': SECTION_COLORS[i % SECTION_COLORS.length] } as React.CSSProperties}
-              onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : openSection(s.id))}>
+              onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : s.id === sec.id ? setCue({ next: 0, now: null }) : openSection(s.id))}>
               <i className="led" aria-hidden="true" />{s.name}
             </button>
           ))}
@@ -250,14 +262,20 @@ export default function App() {
       </header>
 
       <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>
-        <div className={`main ${sec.showKeys ? 'with-strip' : ''}`}>
+        <div className={`main ${sec.showKeys ? 'with-strip' : ''} ${showCue ? 'with-cue' : ''}`}>
+          {showCue && (
+            <CueStrip names={order.map((c) => chordName(c, song.key))} cue={cue}
+              onJump={(i) => setCue({ next: i, now: null })} />
+          )}
           <div className="pads">
             {sec.chords.map((c, i) => (
-              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${litSlot === i && playing?.heavy ? 'heavy' : ''} ${flash?.slot === i && !editing ? `${flash.heavy ? 'heavy-flash' : 'flash'}-${flash.n % 2 ? 'a' : 'b'}` : ''} ${editing ? 'editing' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
+              <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${litSlot === i && playing?.heavy ? 'heavy' : ''} ${flash?.slot === i && !editing ? `${flash.heavy ? 'heavy-flash' : 'flash'}-${flash.n % 2 ? 'a' : 'b'}` : ''} ${editing ? 'editing' : ''} ${nextTarget?.slot === i ? 'next' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
                 onPointerUp={() => padLift(i)} onPointerCancel={() => padLift(i)}>
                 {/* The lit pad shows what is actually playing; the others preview the joystick. */}
                 <span className="chord">{!editing && litSlot === i ? playing!.name : chordName(editing ? c : vary(c, joyView, song.joyMap), song.key)}</span>
                 <span className="num">{degreeLabel(c.root, song.key)}</span>
+                {/* The next chord: this pad, plus the joystick direction it needs. */}
+                {nextTarget?.slot === i && nextTarget.dir && <span className="next-dir" aria-label={`then push ${nextTarget.dir}`}>{ARROWS[nextTarget.dir]}</span>}
               </button>
             ))}
             {editing && sec.chords.length < MAX_SLOTS && (
@@ -366,7 +384,10 @@ export default function App() {
           section={sec}
           index={secIndex}
           count={song.sections.length}
+          songKey={song.key}
+          joyMap={song.joyMap}
           onRename={(name) => updateSection({ name })}
+          onOrder={(order) => updateSection({ order })}
           onMove={(by) => updateSong((s) => {
             const sections = [...s.sections]
             const i = sections.findIndex((x) => x.id === s.sectionId)

@@ -124,7 +124,7 @@ export const DEFAULT_JOY_MAP: JoyMap = {
 
 export const variationLabel = (v: Variation) => VARIATIONS.find((x) => x.id === v)?.label ?? ''
 
-const isMinor = (q: Quality) => q === 'm' || q === 'm7' || q === 'm6' || q === 'madd9' || q === 'dim' || q === 'm7b5'
+export const isMinor = (q: Quality) => q === 'm' || q === 'm7' || q === 'm6' || q === 'madd9' || q === 'dim' || q === 'm7b5'
 
 /** Apply a joystick direction to a chord, using the player's direction settings. */
 export function vary(c: Chord, dir: Direction | null, map: JoyMap = DEFAULT_JOY_MAP): Chord {

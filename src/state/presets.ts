@@ -3,6 +3,7 @@
 import { METERS } from '../audio/patterns'
 import { DIRECTIONS, QUALITIES, VARIATIONS, type Chord, type JoyMap, type Quality } from '../music/theory'
 import { newId, upgrade, type Song } from './songs'
+import { parseChordList } from '../music/chordText'
 
 const FORMAT = 'chordpad-song'
 const VERSION = 1
@@ -44,6 +45,7 @@ export function parsePreset(textIn: string): Song {
       pattern: pick(x.pattern, PATTERNS, 'flow'),
       sound: pick(x.sound, SOUNDS, 'piano'),
       showKeys: x.showKeys === true,
+      order: (Array.isArray(x.order) ? x.order : []).slice(0, 400).map(chord).filter((c): c is Chord => c !== null),
     }
   }).filter((x) => x.chords.length > 0)
   if (!sections.length) throw new Error('This song file has no chords.')
@@ -133,7 +135,15 @@ export function clearSongLink() {
 const C = (root: number, quality: Quality = 'maj'): Chord => ({ root, quality })
 const PAD = { D: C(2), A: C(9), Bm: C(11, 'm'), G: C(7), Em: C(4, 'm'), Fsm: C(6, 'm') }
 const JOY_WORSHIP = { up: 'seventh', 'up-right': 'maj7', right: 'add9', 'down-right': 'bass5', down: 'sus4', 'down-left': 'bass3', left: 'flip', 'up-left': 'dom7' }
-const sec = (name: string, chords: Chord[], style: string, pattern: string, sound: string) => ({ name, chords, style, pattern, sound, showKeys: false })
+const IN_D = { tonic: 2, mode: 'major' as const }
+const sec = (name: string, chords: Chord[], style: string, pattern: string, sound: string, order = '') =>
+  ({ name, chords, style, pattern, sound, showKeys: false, order: parseChordList(order, IN_D).chords })
+// Chord orders from the user's chord charts.
+const ZANMEI_TAG = 'G A7 F#m B7 Em A7 D'
+const ZANMEI_VERSE = 'D A/C# Bm D/A G D/F# Em A7 D A/C# Bm D/A G A7 D'
+const ZANMEI_CHORUS = 'D F#m G D G A7 F#m B7 Em A7 D'
+const BALENGMO_VERSE = 'D Em A A7 D D7 D D7 G D Em A7 D A7'
+const BALENGMO_CHORUS = 'D D7 G G7 Em A7 D D7 D D7 G G7 D A7 D'
 
 /** 赞美之泉 as set up in the demo: 5 sections, and joystick directions for A/C#, D/A, D/F#, A7 and B7. */
 export const EXAMPLE_ZANMEI = JSON.stringify({
@@ -143,11 +153,11 @@ export const EXAMPLE_ZANMEI = JSON.stringify({
     joyMap: JOY_WORSHIP,
     mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
     sections: [
-      sec('Intro', [PAD.G, PAD.A, PAD.Fsm, PAD.Bm, PAD.Em, PAD.D], 'arpeggio', 'p15810', 'layer'),
-      sec('Verse', [PAD.D, PAD.A, PAD.Bm, PAD.G, PAD.Em], 'arpeggio', 'flow', 'piano'),
-      sec('Chorus', [PAD.D, PAD.Fsm, PAD.G, PAD.A, PAD.Bm, PAD.Em], 'arpeggio', 'flow', 'layer'),
-      sec('Chorus+', [PAD.D, PAD.Fsm, PAD.G, PAD.A, PAD.Bm, PAD.Em], 'arpeggio', 'pulse', 'layer'),
-      sec('End', [PAD.G, PAD.A, PAD.Fsm, PAD.Bm, PAD.Em, PAD.D], 'block', 'flow', 'layer'),
+      sec('Intro', [PAD.G, PAD.A, PAD.Fsm, PAD.Bm, PAD.Em, PAD.D], 'arpeggio', 'p15810', 'layer', ZANMEI_TAG),
+      sec('Verse', [PAD.D, PAD.A, PAD.Bm, PAD.G, PAD.Em], 'arpeggio', 'flow', 'piano', ZANMEI_VERSE),
+      sec('Chorus', [PAD.D, PAD.Fsm, PAD.G, PAD.A, PAD.Bm, PAD.Em], 'arpeggio', 'flow', 'layer', ZANMEI_CHORUS),
+      sec('Chorus+', [PAD.D, PAD.Fsm, PAD.G, PAD.A, PAD.Bm, PAD.Em], 'arpeggio', 'pulse', 'layer', ZANMEI_CHORUS),
+      sec('End', [PAD.G, PAD.A, PAD.Fsm, PAD.Bm, PAD.Em, PAD.D], 'block', 'flow', 'layer', ZANMEI_TAG),
     ],
   },
 })
@@ -160,11 +170,11 @@ export const EXAMPLE_BALENGMO = JSON.stringify({
     joyMap: JOY_WORSHIP,
     mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
     sections: [
-      sec('Intro', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'p15810', 'layer'),
-      sec('Verse', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'flow', 'piano'),
-      sec('Chorus', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'pop', 'layer'),
-      sec('Chorus+', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'pulse', 'layer'),
-      sec('End', [PAD.D, PAD.Em, PAD.G, PAD.A], 'block', 'flow', 'layer'),
+      sec('Intro', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'p15810', 'layer', 'D A7 D A7'),
+      sec('Verse', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'flow', 'piano', BALENGMO_VERSE),
+      sec('Chorus', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'pop', 'layer', BALENGMO_CHORUS),
+      sec('Chorus+', [PAD.D, PAD.Em, PAD.G, PAD.A], 'arpeggio', 'pulse', 'layer', BALENGMO_CHORUS),
+      sec('End', [PAD.D, PAD.Em, PAD.G, PAD.A], 'block', 'flow', 'layer', 'D A7 D'),
     ],
   },
 })

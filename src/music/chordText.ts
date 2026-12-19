@@ -10,12 +10,13 @@
 // Number chords (1 4 5 6m, 5/7) work when the key is given. Lyric lines are skipped.
 // Each section gets up to 8 pads; chord colours (D7, Dsus4, D/F#) go on the joystick.
 import { METERS, type Meter } from '../audio/patterns'
+import { ARROWS, collapseRepeats, sameChord } from './cue'
 import {
   DEFAULT_JOY_MAP, DIRECTIONS, VARIATIONS, chordName, diatonicChords, vary,
   type Chord, type Direction, type JoyMap, type Quality, type SongKey, type Variation,
 } from './theory'
 
-export type PastedSection = { name: string; chords: Chord[]; hints: string[] }
+export type PastedSection = { name: string; chords: Chord[]; hints: string[]; order: Chord[] }
 export type PastedSong = {
   name: string
   key: SongKey
@@ -30,9 +31,6 @@ export type PastedSong = {
 const MAX_PADS = 8
 const mod12 = (n: number) => ((n % 12) + 12) % 12
 const LETTERS: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
-const ARROWS: Record<Direction, string> = {
-  up: '↑', 'up-right': '↗', right: '→', 'down-right': '↘', down: '↓', 'down-left': '↙', left: '←', 'up-left': '↖',
-}
 
 // Chord suffixes people write, and the closest sound the app has.
 const SUFFIX: Record<string, Quality> = {
@@ -104,7 +102,6 @@ function splitLine(raw: string): Line {
 }
 const tokenize = (s: string) => s.split(/[\s|,，、]+/).map((t) => t.replace(/^\((.*)\)$/, '$1')).filter(Boolean)
 
-const sameChord = (a: Chord, b: Chord) => a.root === b.root && a.quality === b.quality && (a.bass ?? a.root) === (b.bass ?? b.root)
 /** The chord family a pad stands for: its root, and major, minor or diminished. */
 function core(c: Chord): Chord {
   const q: Quality = ['m', 'm7', 'm6', 'madd9'].includes(c.quality) ? 'm' : ['dim', 'm7b5'].includes(c.quality) ? 'dim' : 'maj'
@@ -271,10 +268,23 @@ export function parseChordText(text: string): PastedSong {
         notes.push(`${s.name}: no room for ${chordName(t.target, key!)}; play ${chordName(t.pad, key!)} instead.`)
       }
     }
-    return { name: s.name, chords: pads, hints }
+    return { name: s.name, chords: pads, hints, order: collapseRepeats(read.sections.find((x) => x.name === s.name)!.chords) }
   })
 
   if (keyGuessed) notes.unshift(`Key not given; guessed ${chordName({ root: key.tonic, quality: key.mode === 'major' ? 'maj' : 'm' }, key)}. Add a line like "Key: D" to set it.`)
   if (!METERS.includes(meter)) meter = '4/4'
   return { name, key, keyGuessed, meter, bpm, joyMap, sections, notes }
+}
+
+/** A typed chord order, like "D A/C# Bm G" or "1 5/7 6m 4". Returns the chords and any words not read. */
+export function parseChordList(text: string, key: SongKey): { chords: Chord[]; unknown: string[] } {
+  const chords: Chord[] = []
+  const unknown: string[] = []
+  for (const w of tokenize(text.replace(/[（]/g, '(').replace(/[）]/g, ')'))) {
+    if (FILLER.test(w) || w === '→' || w === '->') continue
+    const c = letterChord(w) ?? numberChord(w, key)
+    if (c) chords.push(c)
+    else unknown.push(w)
+  }
+  return { chords, unknown }
 }
