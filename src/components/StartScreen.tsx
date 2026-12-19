@@ -35,7 +35,7 @@ export function StartScreen({ lib, onPlay, onCreate, onAdd }: {
   return (
     <main className="start">
       <section className="start-songs">
-        <p className="eyebrow">Chord Pad</p>
+        <p className="eyebrow brand"><img src="/favicon.svg" alt="" width="22" height="22" />Chord Pad</p>
         <h1>Your songs</h1>
         <ol className="start-list">
           {songs.map((s) => (
