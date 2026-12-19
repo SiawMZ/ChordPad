@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local recordings and source videos (not part of the app)
+recordings/
+source/
