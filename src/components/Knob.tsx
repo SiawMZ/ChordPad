@@ -3,9 +3,10 @@ import { useRef, useState } from 'react'
 /**
  * A rotary knob like on a hardware controller. Drag up/right to turn up, down/left
  * to turn down; double-tap to reset. Shows the value while turning.
+ * Each knob has its own colour (cap and arc), like the colour-coded encoders on a synth.
  */
-export function Knob({ label, value, min = 0, max = 1, reset, format, onChange }: {
-  label: string; value: number; min?: number; max?: number; reset: number
+export function Knob({ label, color, value, min = 0, max = 1, reset, format, onChange }: {
+  label: string; color: string; value: number; min?: number; max?: number; reset: number
   format: (v: number) => string; onChange: (v: number) => void
 }) {
   const start = useRef<{ y: number; x: number; v: number } | null>(null)
@@ -19,7 +20,7 @@ export function Knob({ label, value, min = 0, max = 1, reset, format, onChange }
     return `${20 + 16 * Math.cos(a)} ${20 + 16 * Math.sin(a)}`
   }
   return (
-    <div className="knob" aria-label={`${label}: ${format(value)}`} role="slider" aria-valuemin={min} aria-valuemax={max} aria-valuenow={value}
+    <div className="knob" style={{ '--kc': color } as React.CSSProperties} aria-label={`${label}: ${format(value)}`} role="slider" aria-valuemin={min} aria-valuemax={max} aria-valuenow={value}
       onPointerDown={(e) => {
         const now = performance.now()
         if (now - lastTap.current < 300) { onChange(reset); lastTap.current = 0; return }

@@ -20,7 +20,7 @@ import { SoundSwitch } from './components/SoundSwitch'
 import { JoyDirSheet, KeysSheet, SongSheet, SoundSheet } from './components/EditSheets'
 import { CueStrip } from './components/CueStrip'
 import { ARROWS, advance, targetFor, type Cue } from './music/cue'
-import { chordName, degreeLabel, diatonicChords, keyName, noteName, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { chordName, degreeLabel, diatonicChords, keyName, noteName, variationLabel, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import {
   MAX_SLOTS, currentSection, duplicateSong, loadLibrary, markPlayed, newId, newSection, saveLibrary, transposeSong,
@@ -28,7 +28,8 @@ import {
 } from './state/songs'
 
 // LED colours for sections, like the coloured pads on a hardware controller.
-const SECTION_COLORS = ['#38c8f0', '#5b7cff', '#ffb020', '#ff5aa0', '#4fe08a', '#a77bff', '#ff6a4f', '#2fd6b5']
+// They mark the section tabs and the section name on the screen; the rest of the app keeps one fixed accent.
+const SECTION_COLORS = ['#00c2ff', '#4d6bff', '#ffb300', '#ff3d8b', '#00e676', '#b05cff', '#ff5a1f', '#1de9b6']
 
 // Chord timing in Arpeggio: Free (the tap is beat 1), or wait for the next beat or bar.
 const TIMING_LABEL: Record<Timing, string> = { free: 'Free', beat: 'Next beat', bar: 'Next bar' }
@@ -233,63 +234,74 @@ export default function App() {
   const nextTarget = showCue ? targetFor(order[cue.next], sec.chords, song.joyMap) : null
 
   return (
-    <main className={`player ${editing ? 'editing' : ''}`} style={{ '--glow': SECTION_COLORS[secIndex % SECTION_COLORS.length] } as React.CSSProperties}>
+    <main className={`player ${editing ? 'editing' : ''}`}>
       <header className="topbar">
-        {/* The "screen": song name and the chord that is playing. */}
+        {/* The "screen": a black display that carries the colour. Chord in cyan (playing),
+            the chord order to come, the beat in orange (tempo), the joystick in yellow. */}
         <div className="screen">
-          <button aria-label="Previous song" disabled={songIndex === 0} onClick={() => openSong(lib.songs[songIndex - 1].id)}>‹</button>
+          <button className="screen-nav" aria-label="Previous song" disabled={songIndex === 0} onClick={() => openSong(lib.songs[songIndex - 1].id)}>‹</button>
           <button className={`screen-main ${editing ? 'editable' : ''}`} onClick={() => setPanel(editing ? 'song' : 'songs')}
             aria-label={editing ? `Song key, time and tempo: ${keyName(song.key)}, ${song.meter}, ${song.bpm} BPM. Tap to change` : `Songs. Now: ${song.name}`}>
-            <span className="screen-song">{song.name}</span>
+            <span className="screen-song">{song.name} · <b style={{ color: SECTION_COLORS[secIndex % SECTION_COLORS.length] }}>{sec.name}</b></span>
             <span className={`screen-chord ${playing?.heavy ? 'heavy' : ''}`}>{playing ? playing.name : '—'}</span>
-            {/* Key, time and tempo always on show; tap in Edit mode to change them. */}
-            <span className="screen-meta">{keyName(song.key)} · {song.meter} · {song.bpm}</span>
+            {/* Key and time always on show; tap in Edit mode to change them. */}
+            <span className="screen-meta">Key {keyName(song.key)} · {song.meter}</span>
           </button>
-          <button aria-label="Next song" disabled={songIndex === lib.songs.length - 1} onClick={() => openSong(lib.songs[songIndex + 1].id)}>›</button>
+          <div className="screen-mid">
+            {showCue ? (
+              <CueStrip names={order.map((c) => chordName(c, song.key))} cue={cue} onJump={(i) => setCue({ next: i, now: null })} />
+            ) : (
+              <p className="screen-hint">{editing ? 'Edit mode' : 'No chord order. Edit › tap the section tab to add one'}</p>
+            )}
+            <Metronome bpm={song.bpm} beats={beatsPerBar(song.meter)} />
+          </div>
+          <div className={`screen-joy ${joyView ? 'on' : ''}`} aria-live="polite">
+            <span className="screen-cap">Joystick</span>
+            <span className="screen-joy-val">{joyView ? `${ARROWS[joyView]} ${variationLabel(song.joyMap[joyView])}` : '·'}</span>
+          </div>
+          <button className="screen-nav" aria-label="Next song" disabled={songIndex === lib.songs.length - 1} onClick={() => openSong(lib.songs[songIndex + 1].id)}>›</button>
         </div>
-        <div className="tabs" role="tablist" aria-label="Sections">
-          {song.sections.map((s, i) => (
-            <button key={s.id} role="tab" aria-selected={s.id === sec.id} className={`tab ${s.id === sec.id ? 'on' : ''} ${editing ? 'editable' : ''}`}
-              style={{ '--led': SECTION_COLORS[i % SECTION_COLORS.length] } as React.CSSProperties}
-              onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : s.id === sec.id ? setCue({ next: 0, now: null }) : openSection(s.id))}>
-              <i className="led" aria-hidden="true" />{s.name}
-            </button>
-          ))}
-          {editing && (
-            <button className="tab add" aria-label="Add section" onClick={() => {
-              const copy = newSection(`Section ${song.sections.length + 1}`, sec.chords, { style: sec.style, pattern: sec.pattern, sound: sec.sound })
-              updateSong((s) => ({ ...s, sections: [...s.sections, copy], sectionId: copy.id }))
-              setPanel('section')
-            }}>+</button>
-          )}
-        </div>
-        <span className="spacer" />
-        <SoundSwitch value={sec.sound} onChange={(s) => updateSection({ sound: s })} onEdit={editing ? () => setPanel('sound') : undefined} />
-        {sec.style === 'arpeggio' && (
-          <select value={sec.pattern} aria-label="Pattern" onChange={(e) => updateSection({ pattern: e.target.value as Pattern })}>
-            {PATTERN_GROUPS.map((g) => (
-              <optgroup key={g.label} label={g.label}>
-                {g.patterns.filter((p) => patternFits(p, song.meter)).map((p) => <option key={p} value={p}>{patternLabel(p, song.meter)}</option>)}
-              </optgroup>
+        <div className="controls">
+          <div className="tabs" role="tablist" aria-label="Sections">
+            {song.sections.map((s, i) => (
+              <button key={s.id} role="tab" aria-selected={s.id === sec.id} className={`tab ${s.id === sec.id ? 'on' : ''} ${editing ? 'editable' : ''}`}
+                style={{ '--led': SECTION_COLORS[i % SECTION_COLORS.length] } as React.CSSProperties}
+                onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : s.id === sec.id ? setCue({ next: 0, now: null }) : openSection(s.id))}>
+                <i className="led" aria-hidden="true" />{s.name}
+              </button>
             ))}
-          </select>
-        )}
-        {sec.style === 'arpeggio' && (
-          <button className="timing-btn" aria-label={`Chord timing: ${TIMING_LABEL[sec.timing ?? 'free']}. Tap to change.`}
-            onClick={() => updateSection({ timing: TIMING_NEXT[sec.timing ?? 'free'] })}>
-            <span className="timing-cap">Change</span>{TIMING_LABEL[sec.timing ?? 'free']}
-          </button>
-        )}
-        <Metronome bpm={song.bpm} beats={beatsPerBar(song.meter)} />
+            {editing && (
+              <button className="tab add" aria-label="Add section" onClick={() => {
+                const copy = newSection(`Section ${song.sections.length + 1}`, sec.chords, { style: sec.style, pattern: sec.pattern, sound: sec.sound })
+                updateSong((s) => ({ ...s, sections: [...s.sections, copy], sectionId: copy.id }))
+                setPanel('section')
+              }}>+</button>
+            )}
+          </div>
+          <div className="ctl-row">
+            <SoundSwitch value={sec.sound} onChange={(s) => updateSection({ sound: s })} onEdit={editing ? () => setPanel('sound') : undefined} />
+            {sec.style === 'arpeggio' && (
+              <select value={sec.pattern} aria-label="Pattern" onChange={(e) => updateSection({ pattern: e.target.value as Pattern })}>
+                {PATTERN_GROUPS.map((g) => (
+                  <optgroup key={g.label} label={g.label}>
+                    {g.patterns.filter((p) => patternFits(p, song.meter)).map((p) => <option key={p} value={p}>{patternLabel(p, song.meter)}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            )}
+            {sec.style === 'arpeggio' && (
+              <button className="timing-btn" aria-label={`Chord timing: ${TIMING_LABEL[sec.timing ?? 'free']}. Tap to change.`}
+                onClick={() => updateSection({ timing: TIMING_NEXT[sec.timing ?? 'free'] })}>
+                <span className="timing-cap">Change</span>{TIMING_LABEL[sec.timing ?? 'free']}
+              </button>
+            )}
+          </div>
+        </div>
       </header>
 
       <section className={`stage ${prefs.joySide === 'left' ? 'joy-left' : ''}`} style={{ '--joy': `${JOY_PX[prefs.joySize]}px` } as React.CSSProperties}>
-        <div className={`main ${sec.showKeys ? 'with-strip' : ''} ${showCue || editing ? 'with-cue' : ''}`}>
+        <div className={`main ${sec.showKeys ? 'with-strip' : ''} ${editing ? 'with-cue' : ''}`}>
           {editing && <p className="edit-hint">Tap anything outlined to change it. <span>Tap Done when finished.</span></p>}
-          {showCue && (
-            <CueStrip names={order.map((c) => chordName(c, song.key))} cue={cue}
-              onJump={(i) => setCue({ next: i, now: null })} />
-          )}
           <div className="pads">
             {sec.chords.map((c, i) => (
               <button key={i} className={`pad ${litSlot === i ? 'active' : ''} ${litSlot === i && playing?.heavy ? 'heavy' : ''} ${flash?.slot === i && !editing ? `${flash.heavy ? 'heavy-flash' : 'flash'}-${flash.n % 2 ? 'a' : 'b'}` : ''} ${editing ? 'editing' : ''} ${nextTarget?.slot === i ? 'next' : ''} ${waitSlot === i && litSlot === i ? 'waiting' : ''}`} onPointerDown={(e) => tapSlot(e, i)}
@@ -298,7 +310,11 @@ export default function App() {
                 <span className="chord">{!editing && litSlot === i ? playing!.name : chordName(editing ? c : vary(c, joyView, song.joyMap), song.key)}</span>
                 <span className="num">{degreeLabel(c.root, song.key)}</span>
                 {/* The next chord: this pad, plus the joystick direction it needs. */}
-                {nextTarget?.slot === i && nextTarget.dir && <span className="next-dir" aria-label={`then push ${nextTarget.dir}`}>{ARROWS[nextTarget.dir]}</span>}
+                {nextTarget?.slot === i && nextTarget.dir && (
+                  <span className="next-dir" aria-label={`then push ${nextTarget.dir}`}>
+                    <b>{ARROWS[nextTarget.dir]}</b>{variationLabel(song.joyMap[nextTarget.dir])}
+                  </span>
+                )}
               </button>
             ))}
             {editing && sec.chords.length < MAX_SLOTS && (
@@ -331,10 +347,10 @@ export default function App() {
           <Joystick map={song.joyMap} armed={armedView} onChange={onJoy} onRelease={onJoyRelease} onPick={editing ? (d) => setPanel({ dir: d }) : undefined} />
           {pianoNote && <span className="muted small">{pianoNote}</span>}
           <div className="knobs">
-            <Knob label="Piano" value={song.mix.piano} reset={0.7} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, piano: v } }))} />
-            <Knob label="Pad" value={song.mix.pad} reset={0.7} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, pad: v } }))} />
-            <Knob label="Reverb" value={song.mix.reverb} reset={0.5} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, reverb: v } }))} />
-            <Knob label="Tempo" value={song.bpm} min={40} max={200} reset={80} format={(v) => `${Math.round(v)}`} onChange={(v) => updateSong({ bpm: Math.round(v) })} />
+            <Knob label="Piano" color="var(--k-piano)" value={song.mix.piano} reset={0.7} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, piano: v } }))} />
+            <Knob label="Pad" color="var(--k-pad)" value={song.mix.pad} reset={0.7} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, pad: v } }))} />
+            <Knob label="Reverb" color="var(--k-reverb)" value={song.mix.reverb} reset={0.5} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => updateSong((s) => ({ ...s, mix: { ...s.mix, reverb: v } }))} />
+            <Knob label="Tempo" color="var(--k-tempo)" value={song.bpm} min={40} max={200} reset={80} format={(v) => `${Math.round(v)}`} onChange={(v) => updateSong({ bpm: Math.round(v) })} />
           </div>
           {/* A new style starts on the next chord tap; the ringing chord carries on. */}
           <div className="style-row">
