@@ -4,6 +4,7 @@ import { parseChordList } from '../music/chordText'
 import { collapseRepeats, targetFor } from '../music/cue'
 import { chordName, type JoyMap, type SongKey } from '../music/theory'
 import { parseJianpu } from '../music/jianpu'
+import { hasLyrics, parseLyrics } from '../music/lyrics'
 import { playMelody, stopMelody } from '../audio/engine'
 import { Sheet } from './Sheet'
 
@@ -13,11 +14,13 @@ export const MELODY_OCTAVE = 1
 /** Rename, copy, move or delete the current section, and type its chord order and melody. */
 export function SectionPanel({ section, index, count, songKey, joyMap, onRename, onOrder, onMelody, onBassLine, onMove, onDuplicate, onDelete, onClose }: {
   section: Section; index: number; count: number; songKey: SongKey; joyMap: JoyMap
-  onRename: (name: string) => void; onOrder: (order: Section['order']) => void; onMelody: (melody: string | undefined) => void; onBassLine: (b: 'root' | 'walk') => void
+  onRename: (name: string) => void; onOrder: (order: Section['order'], lyrics: string | undefined) => void; onMelody: (melody: string | undefined) => void; onBassLine: (b: 'root' | 'walk') => void
   onMove: (by: -1 | 1) => void; onDuplicate: () => void; onDelete: () => void; onClose: () => void
 }) {
-  const [text, setText] = useState(() => (section.order ?? []).map((c) => chordName(c, songKey)).join('  '))
-  const read = parseChordList(text, songKey)
+  const [text, setText] = useState(() => section.lyrics ?? (section.order ?? []).map((c) => chordName(c, songKey)).join('  '))
+  // Either a plain list of chords, or lyrics with chords in brackets.
+  const withLyrics = hasLyrics(text)
+  const read = withLyrics ? (() => { const l = parseLyrics(text, songKey); return { chords: l.order, unknown: l.unknown } })() : parseChordList(text, songKey)
   const order = collapseRepeats(read.chords)
   // Chords in the order that no pad can play, even with the joystick.
   const [tune, setTune] = useState(section.melody ?? '')
@@ -29,14 +32,15 @@ export function SectionPanel({ section, index, count, songKey, joyMap, onRename,
       <p className="label">Name</p>
       <input value={section.name} aria-label="Section name" onChange={(e) => onRename(e.target.value)} />
 
-      <p className="label" style={{ marginTop: 12 }}>Chord order (for the next-chord reminder)</p>
-      <textarea className="order-box" rows={3} value={text} aria-label="Chord order"
-        placeholder="D  A/C#  Bm  D/A  G  D/F#  Em  A7"
+      <p className="label" style={{ marginTop: 12 }}>Chord order, or lyrics with chords</p>
+      <textarea className="order-box" rows={withLyrics ? 6 : 3} value={text} aria-label="Chord order"
+        placeholder={'D  A/C#  Bm  D/A  G  D/F#  Em  A7\n\nor lyrics, one line each:\n[D]晨光初[A]现 [Bm]轻声祷[D]告'}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => onOrder(order.length ? order : undefined)} />
+        onBlur={() => onOrder(order.length ? order : undefined, withLyrics && order.length ? text.trim() : undefined)} />
       <p className="muted small">
-        {order.length ? `${order.length} chords. ` : 'Leave empty to hide the reminder. '}
+        {order.length ? `${order.length} chords${withLyrics ? ', with lyrics' : ''}. ` : 'Leave empty to hide the reminder. '}
         Letters (D A/C# Bm) or numbers (1 5/7 6m). A chord held for two bars only needs writing once.
+        {' '}For lyrics, put each chord in brackets where it changes, one line of the song per line; the screen then shows the words as you play.
       </p>
       {read.unknown.length > 0 && <p className="small warn">Not read as chords: {read.unknown.slice(0, 8).join(' ')}</p>}
       {missing.length > 0 && <p className="small warn">No pad plays {missing.join(', ')}; the reminder will point to the closest pad.</p>}

@@ -1,6 +1,6 @@
 {
  "name": "恩典之路",
- "note": "讚美之泉 Stream of Praise. Chords from Ultimate Guitar tab 2498340 (key D). Tempo 72 is an estimate for a slow ballad. Styles follow Victor Music Studio 777's arrangement: sparse intro, light rising eighths in the verse, rising 16th sweep in the chorus.",
+ "note": "讚美之泉 Stream of Praise. Chords from Ultimate Guitar tab 2498340 (key D), two chords per bar as in the PianoThinking Space lesson; the chorus's last line split is an estimate. Tempo 72 is an estimate. The intro melody is a sample line, not the song's own.",
  "out": "endian-zhilu-demo",
  "key": {
   "tonic": 2,
@@ -54,7 +54,10 @@
    "style": "arpeggio",
    "pattern": "half",
    "sound": "layer",
-   "timing": "free"
+   "timing": "free",
+   "fill": "off",
+   "bassLine": "root",
+   "melody": "4 6 1' - | 3' 2' 1' - | 5 7 2' 1'_ 7_ | 6 - - 7"
   },
   {
    "name": "Verse",
@@ -68,7 +71,9 @@
    "style": "arpeggio",
    "pattern": "p15810",
    "sound": "piano",
-   "timing": "free"
+   "timing": "free",
+   "fill": "off",
+   "bassLine": "walk"
   },
   {
    "name": "Chorus",
@@ -82,7 +87,9 @@
    "style": "arpeggio",
    "pattern": "sweep",
    "sound": "piano",
-   "timing": "free"
+   "timing": "beat",
+   "fill": "auto",
+   "bassLine": "walk"
   },
   {
    "name": "Chorus+",
@@ -96,7 +103,9 @@
    "style": "arpeggio",
    "pattern": "sweep",
    "sound": "layer",
-   "timing": "free"
+   "timing": "beat",
+   "fill": "auto",
+   "bassLine": "walk"
   },
   {
    "name": "End",
@@ -110,7 +119,9 @@
    "style": "block",
    "pattern": "flow",
    "sound": "layer",
-   "timing": "free"
+   "timing": "free",
+   "fill": "off",
+   "bassLine": "root"
   }
  ],
  "play": {
@@ -147,95 +158,65 @@
   ],
   "verse": [
    [
-    "D"
-   ],
-   [
+    "D",
     "A"
    ],
    [
-    "Bm"
-   ],
-   [
+    "Bm",
     "D"
    ],
    [
-    "G"
-   ],
-   [
+    "G",
     "D"
    ],
    [
-    "Em"
-   ],
-   [
+    "Em",
     "A"
    ],
    [
-    "D"
-   ],
-   [
+    "D",
     "A"
    ],
    [
-    "Bm"
-   ],
-   [
+    "Bm",
     "D"
    ],
    [
-    "G"
-   ],
-   [
+    "G",
     "D"
    ],
    [
-    "Em"
-   ],
-   [
+    "Em",
     "A"
    ]
   ],
   "chorus": [
    [
-    "D"
-   ],
-   [
+    "D",
     "A"
    ],
    [
-    "Bm"
-   ],
-   [
+    "Bm",
     "D"
    ],
    [
-    "G"
-   ],
-   [
+    "G",
     "D"
    ],
    [
-    "Em"
-   ],
-   [
+    "Em",
     "A"
    ],
    [
-    "D"
-   ],
-   [
+    "D",
     "A"
    ],
    [
-    "Bm"
-   ],
-   [
+    "Bm",
     "D"
    ],
    [
-    "G"
-   ],
-   [
+    "G",
     "D"
    ],
    [
@@ -254,27 +235,29 @@
  },
  "plan": [
   {
-   "name": "Intro · Long chords · Piano + pad",
+   "name": "Intro · melody plays by itself",
    "tab": "Intro",
    "part": "intro"
   },
   {
-   "name": "Verse · 1-5-8-10 · Piano",
+   "name": "Verse · Walk down bass",
    "tab": "Verse",
    "part": "verse"
   },
   {
-   "name": "Chorus · Rising sweep · Piano",
+   "name": "Chorus · sweep + Walk down + Auto fills",
    "tab": "Chorus",
-   "part": "chorus"
+   "part": "chorus",
+   "tapEarlyBeats": 0.6
   },
   {
-   "name": "Chorus again · Rising sweep · Piano + pad",
+   "name": "Chorus again · with pad",
    "tab": "Chorus+",
-   "part": "chorus"
+   "part": "chorus",
+   "tapEarlyBeats": 0.6
   },
   {
-   "name": "End · Block chord, held",
+   "name": "End",
    "tab": "End",
    "part": "end",
    "slow": true

@@ -354,3 +354,30 @@ form.row input { flex: 1; }
 .var-pick button { display: grid; justify-items: start; align-content: start; gap: 1px; text-align: left; white-space: normal; padding: 5px 9px; }
 .var-pick b { font-weight: 500; font-size: 15px; }
 .var-pick span { font-size: 11px; color: var(--muted); }
+
+/* Lyrics on the screen: the current line with its chords above the words, the next line faint */
+.lyr { display: grid; gap: 2px; min-width: 0; }
+.lyr-line { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 1px; min-width: 0; }
+.lyr-seg {
+  display: inline-grid; padding: 0 2px; border: 0; border-radius: 3px; background: transparent; box-shadow: none;
+  text-align: left; color: inherit; min-height: 0;
+}
+.lyr-seg:disabled { opacity: 1; cursor: default; }
+.lyr-c { font: 500 11px/1.1 var(--mono); color: #777; min-height: 12px; }
+.lyr-w { font: 17px/1.25 system-ui, sans-serif; color: #cfcfcf; white-space: pre; }
+.lyr-seg.lit { background: color-mix(in srgb, var(--glow) 16%, transparent); }
+.lyr-seg.lit .lyr-c { color: var(--glow); }
+.lyr-seg.lit .lyr-w { color: #fff; }
+.lyr-seg.nx .lyr-c { color: var(--joy-c); }
+.lyr-line.ahead .lyr-c { font-size: 9px; min-height: 10px; color: #444; }
+.lyr-line.ahead .lyr-w { font-size: 13px; color: #5a5a5a; }
+.lyr-line.far { display: none; }
+.lyr-goto { margin: 0; font: 500 11px var(--mono); color: var(--joy-c); text-transform: uppercase; letter-spacing: 0.04em; }
+@media (orientation: portrait) { .lyr-line.far { display: flex; } }
+
+/* With lyrics, the words get the room: a wider screen, a narrower chord panel, and no
+   joystick readout (the joystick shows its own labels). */
+.topbar.with-lyrics { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
+.screen.with-lyrics .screen-joy { display: none; }
+.screen.with-lyrics .screen-main { min-width: 64px; max-width: 96px; }
+@media (orientation: portrait) { .topbar.with-lyrics { grid-template-columns: minmax(0, 1fr); } }

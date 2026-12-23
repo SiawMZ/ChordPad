@@ -13,6 +13,8 @@ import { KeyStrip } from './components/KeyStrip'
 import { MELODY_OCTAVE, SectionPanel } from './components/SectionPanel'
 import { parseJianpu } from './music/jianpu'
 import { nearestBass, walkBass } from './music/bassWalk'
+import { parseLyrics } from './music/lyrics'
+import { LyricStrip } from './components/LyricStrip'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
 import { StartScreen } from './components/StartScreen'
@@ -253,13 +255,15 @@ export default function App() {
   const litSlot = playing && playing.sectionId === sec.id ? playing.slot : null
   const showCue = order.length > 0 && !editing
   const nextTarget = showCue ? targetFor(order[cue.next], sec.chords, song.joyMap) : null
+  // Lyrics, when the section has them (their chords are the same as the chord order).
+  const lyricLines = sec.lyrics ? parseLyrics(sec.lyrics, song.key).lines : null
 
   return (
     <main className={`player ${editing ? 'editing' : ''}`}>
-      <header className="topbar">
+      <header className={`topbar ${showCue && lyricLines ? 'with-lyrics' : ''}`}>
         {/* The "screen": a black display that carries the colour. Chord in cyan (playing),
             the chord order to come, the beat in orange (tempo), the joystick in yellow. */}
-        <div className="screen">
+        <div className={`screen ${showCue && lyricLines ? 'with-lyrics' : ''}`}>
           <button className="screen-nav" aria-label="Previous song" disabled={songIndex === 0} onClick={() => openSong(lib.songs[songIndex - 1].id)}>‹</button>
           <button className={`screen-main ${editing ? 'editable' : ''}`} onClick={() => setPanel(editing ? 'song' : 'songs')}
             aria-label={editing ? `Song key, time and tempo: ${keyName(song.key)}, ${song.meter}, ${song.bpm} BPM. Tap to change` : `Songs. Now: ${song.name}`}>
@@ -269,7 +273,10 @@ export default function App() {
             <span className="screen-meta">Key {keyName(song.key)} · {song.meter}</span>
           </button>
           <div className="screen-mid">
-            {showCue ? (
+            {showCue && lyricLines ? (
+              <LyricStrip lines={lyricLines} cue={cue} last={order.length - 1}
+                nextSection={song.sections[secIndex + 1]?.name ?? null} onJump={(i) => setCue({ next: i, now: null })} />
+            ) : showCue ? (
               <CueStrip names={order.map((c) => chordName(c, song.key))} cue={cue} onJump={(i) => setCue({ next: i, now: null })} />
             ) : (
               <p className="screen-hint">{editing ? 'Edit mode' : 'No chord order. Edit › tap the section tab to add one'}</p>
@@ -457,7 +464,7 @@ export default function App() {
           songKey={song.key}
           joyMap={song.joyMap}
           onRename={(name) => updateSection({ name })}
-          onOrder={(order) => updateSection({ order })}
+          onOrder={(order, lyrics) => updateSection({ order, lyrics })}
           onMelody={(melody) => updateSection({ melody })}
           onBassLine={(bassLine) => updateSection({ bassLine })}
           onMove={(by) => updateSong((s) => {

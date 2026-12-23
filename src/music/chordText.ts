@@ -277,6 +277,12 @@ export function parseChordText(text: string): PastedSong {
 }
 
 /** A typed chord order, like "D A/C# Bm G" or "1 5/7 6m 4". Returns the chords and any words not read. */
+/** One chord written as letters (D, A/C#, Bm7) or numbers (1, 5/7, 6m) in `key`, or null. */
+export function readChord(tok: string, key: SongKey): Chord | null {
+  const t = tok.trim().replace(/[（]/g, '(').replace(/[）]/g, ')')
+  return letterChord(t) ?? numberChord(t, key)
+}
+
 export function parseChordList(text: string, key: SongKey): { chords: Chord[]; unknown: string[] } {
   const chords: Chord[] = []
   const unknown: string[] = []

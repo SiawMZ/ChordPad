@@ -4,6 +4,7 @@
 import { DEFAULT_JOY_MAP, starterChords, transposeChord, type Chord, type JoyMap, type SongKey } from '../music/theory'
 import type { PastedSong } from '../music/chordText'
 import type { Attack, Fill, PadTone, PlayStyle, SoundName, Timing } from '../audio/engine'
+import { transposeLyrics } from '../music/lyrics'
 import { DEFAULT_PATTERN, type Meter, type Pattern } from '../audio/patterns'
 
 export type Section = {
@@ -16,6 +17,7 @@ export type Section = {
   showKeys: boolean // the key strip under the pads (in Block or Arpeggio)
   order?: Chord[] // the chords in the order they're played, for the next-chord reminder
   timing?: Timing // Arpeggio: when a tapped chord starts (Free if missing)
+  lyrics?: string // lines with chords in brackets ([D]晨光初[A]现); its chords are the chord order
   bassLine?: 'root' | 'walk' // Walk down: the bass steps down the scale through slash chords (Root if missing)
   melody?: string // number notation played once when the section starts (intro, interlude, ending)
   fill?: Fill // Arpeggio with a waiting chord: lead into it (Auto picks per change), a bass walk or a run (Off if missing)
@@ -126,6 +128,7 @@ export function transposeSong(s: Song, semis: number): Song {
       ...sec,
       chords: sec.chords.map((c) => transposeChord(c, semis)),
       order: sec.order?.map((c) => transposeChord(c, semis)),
+      lyrics: sec.lyrics && transposeLyrics(sec.lyrics, s.key, semis),
     })),
   }
 }
