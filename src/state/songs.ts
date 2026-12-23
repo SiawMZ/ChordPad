@@ -3,7 +3,7 @@
 // play style, pattern and sound, so one tap on a section tab switches them all.
 import { DEFAULT_JOY_MAP, starterChords, transposeChord, type Chord, type JoyMap, type SongKey } from '../music/theory'
 import type { PastedSong } from '../music/chordText'
-import type { Attack, PadTone, PlayStyle, SoundName, Timing } from '../audio/engine'
+import type { Attack, Fill, PadTone, PlayStyle, SoundName, Timing } from '../audio/engine'
 import { DEFAULT_PATTERN, type Meter, type Pattern } from '../audio/patterns'
 
 export type Section = {
@@ -16,6 +16,7 @@ export type Section = {
   showKeys: boolean // the key strip under the pads (in Block or Arpeggio)
   order?: Chord[] // the chords in the order they're played, for the next-chord reminder
   timing?: Timing // Arpeggio: when a tapped chord starts (Free if missing)
+  fill?: Fill // Arpeggio with a waiting chord: lead into it with a bass walk or a run (Off if missing)
 }
 
 export type Mix = { piano: number; pad: number; reverb: number } // knob levels, 0–1

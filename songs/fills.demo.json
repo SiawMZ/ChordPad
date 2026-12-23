@@ -1,0 +1,181 @@
+{
+ "name": "恩典之路 fills",
+ "note": "Transition fills demo: the first half of the 恩典之路 chorus (chords from Ultimate Guitar tab 2498340) with no fill, a bass walk, then a run. Next bar timing; taps 1.5 beats early so each chord waits.",
+ "out": "fills-demo",
+ "key": {
+  "tonic": 2,
+  "mode": "major"
+ },
+ "meter": "4/4",
+ "bpm": 72,
+ "metronome": false,
+ "pads": {
+  "D": {
+   "root": 2,
+   "quality": "maj"
+  },
+  "A": {
+   "root": 9,
+   "quality": "maj"
+  },
+  "Bm": {
+   "root": 11,
+   "quality": "m"
+  },
+  "G": {
+   "root": 7,
+   "quality": "maj"
+  },
+  "Em": {
+   "root": 4,
+   "quality": "m"
+  }
+ },
+ "joyMap": {
+  "up": "seventh",
+  "up-right": "maj7",
+  "right": "add9",
+  "down-right": "bass5",
+  "down": "sus4",
+  "down-left": "bass3",
+  "left": "flip",
+  "up-left": "dom7"
+ },
+ "sections": [
+  {
+   "name": "No fill",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "sweep",
+   "sound": "piano",
+   "timing": "bar",
+   "fill": "off"
+  },
+  {
+   "name": "Walk",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "sweep",
+   "sound": "piano",
+   "timing": "bar",
+   "fill": "walk"
+  },
+  {
+   "name": "Run",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "sweep",
+   "sound": "piano",
+   "timing": "bar",
+   "fill": "run"
+  },
+  {
+   "name": "End",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "block",
+   "pattern": "flow",
+   "sound": "layer",
+   "timing": "free"
+  }
+ ],
+ "play": {
+  "D": [
+   "D"
+  ],
+  "A": [
+   "A"
+  ],
+  "Bm": [
+   "Bm"
+  ],
+  "G": [
+   "G"
+  ],
+  "Em": [
+   "Em"
+  ]
+ },
+ "parts": {
+  "half": [
+   [
+    "D"
+   ],
+   [
+    "A"
+   ],
+   [
+    "Bm"
+   ],
+   [
+    "D"
+   ],
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A"
+   ]
+  ],
+  "end": [
+   [
+    "D"
+   ]
+  ]
+ },
+ "plan": [
+  {
+   "name": "No fill (Next bar)",
+   "tab": "No fill",
+   "part": "half",
+   "tapEarlyBeats": 1.5
+  },
+  {
+   "name": "Fill: Bass walk",
+   "tab": "Walk",
+   "part": "half",
+   "tapEarlyBeats": 1.5
+  },
+  {
+   "name": "Fill: Run",
+   "tab": "Run",
+   "part": "half",
+   "tapEarlyBeats": 1.5
+  },
+  {
+   "name": "End",
+   "tab": "End",
+   "part": "end",
+   "slow": true
+  }
+ ]
+}

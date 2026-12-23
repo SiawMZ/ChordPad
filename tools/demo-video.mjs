@@ -22,7 +22,7 @@ const library = {
   songs: [{
     id: 'demo', name: SONG.name, key: SONG.key, meter: SONG.meter, bpm: SONG.bpm, attack: 'soft', padTone: 'soft', octave: 0, smooth: true,
     joyMap: SONG.joyMap, mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
-    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, timing: s.timing ?? 'free', showKeys: false })),
+    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, timing: s.timing ?? 'free', fill: s.fill ?? 'off', showKeys: false })),
     sectionId: 's0',
   }],
 }

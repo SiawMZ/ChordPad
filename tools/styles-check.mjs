@@ -76,4 +76,28 @@ const at = (notes, t, tol = 0.03) => notes.filter(([s]) => near(s, t, tol)).map(
   ok(A.every((n) => push2.includes(n)), `Push, tap inside the last eighth: A pushes at once ~7.7 s (got ${push2})`)
   ok(at(r.notes, 8.0).length === 0 && at(r.notes, 8.5).length > 0, 'Push, late tap: beat 1 skipped, pattern back on 8.5 s')
 }
+// 4. Fills (Next bar, D major): G tapped at 1.3 s comes in at 4.0 s with a bass walk on 3.0 and 3.5 s
+//    (the two scale notes just below G's bass). A tapped at 5.3 s comes in at 8.0 s with a run of
+//    four 16ths on 7.0-7.75 s climbing to just below A's top note.
+{
+  const scale = [2, 4, 6, 7, 9, 11, 1]
+  const r = await run([[0, 'D', { style: 'arpeggio', sound: 'piano', pattern: 'p15810', meter: '4/4', bpm: 60, timing: 'bar', fill: 'walk', scale }],
+    [1.3, 'G'], [5.3, 'A', { fill: 'run' }], [9.2, 'stop']])
+  const gb = r.chords.G.bass, inKey = (n) => scale.includes(n % 12)
+  const w1 = at(r.notes, 3.0), w2 = at(r.notes, 3.5)
+  console.log('walk:', w1, w2, '-> G bass', gb)
+  ok(w1.length === 1 && w2.length === 1 && w1[0] < w2[0] && w2[0] < gb && gb - w1[0] <= 5 && inKey(w1[0]) && inKey(w2[0]), 'Bass walk: two scale notes stepping up into the new bass')
+  ok(at(r.notes, 4.0).includes(gb), 'Bass walk: G starts on the bar (4.0 s)')
+  const top = Math.max(...r.chords.A.notes)
+  const run4 = [7.0, 7.25, 7.5, 7.75].map((t) => at(r.notes, t))
+  console.log('run:', JSON.stringify(run4), '-> A top', top)
+  ok(run4.every((x) => x.length === 1) && run4.every((x, i) => i === 0 || x[0] > run4[i - 1][0]) && run4[3][0] < top && run4.every((x) => inKey(x[0])), 'Run: four rising 16ths in the key, ending just below the new top note')
+  ok(at(r.notes, 8.0).includes(r.chords.A.bass), 'Run: A starts on the bar (8.0 s, its bass on beat 1)')
+}
+// 5. Fill Off: nothing changes (the pattern plays through beat 4).
+{
+  const r = await run([[0, 'D', { style: 'arpeggio', sound: 'piano', pattern: 'p15810', meter: '4/4', bpm: 60, timing: 'bar', fill: 'off' }], [1.3, 'G'], [4.4, 'stop']])
+  const D = [r.chords.D.bass, ...r.chords.D.notes]
+  ok(at(r.notes, 3.0).every((n) => D.includes(n) || D.some((d) => (d - n) % 12 === 0)), 'Fill Off: the D pattern plays its last beat as before')
+}
 await browser.close()

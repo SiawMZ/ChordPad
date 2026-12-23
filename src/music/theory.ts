@@ -236,6 +236,12 @@ export function stripKeys(c: Chord, bass: number, count = 8) {
  * Scale notes for the key strip (melody): 5̣ 6̣ 7̣ 1 2 3 4 5 6 7 1̇, numbered the 简谱 way.
  * Minor songs are numbered from their relative major (la-based), as chord sheets do.
  */
+/** The key's seven note names as pitch classes (natural minor for minor keys). */
+export function scalePcs(key: SongKey) {
+  const steps = key.mode === 'major' ? MAJOR_STEPS : MINOR_STEPS
+  return steps.map((s) => mod12(key.tonic + s))
+}
+
 export function scaleStripKeys(key: SongKey, octave = 0) {
   const doPc = key.mode === 'major' ? key.tonic : mod12(key.tonic + 3)
   let doMidi = 60 + doPc

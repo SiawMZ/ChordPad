@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock, type Timing } from './audio/engine'
+import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock, type Fill, type Timing } from './audio/engine'
 import { goFullscreen } from './fullscreen'
 import { Knob } from './components/Knob'
 import { Metronome } from './components/Metronome'
@@ -20,7 +20,7 @@ import { SoundSwitch } from './components/SoundSwitch'
 import { JoyDirSheet, KeysSheet, SongSheet, SoundSheet } from './components/EditSheets'
 import { CueStrip } from './components/CueStrip'
 import { ARROWS, advance, targetFor, type Cue } from './music/cue'
-import { chordName, degreeLabel, diatonicChords, keyName, noteName, variationLabel, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
+import { chordName, degreeLabel, diatonicChords, keyName, noteName, variationLabel, scalePcs, scaleStripKeys, stripKeys, vary, voiceChord, type Chord, type Direction } from './music/theory'
 import { JOY_PX, loadPrefs, savePrefs, type Prefs } from './state/prefs'
 import {
   MAX_SLOTS, currentSection, duplicateSong, loadLibrary, markPlayed, newId, newSection, saveLibrary, transposeSong,
@@ -35,6 +35,9 @@ const SECTION_COLORS = ['#00c2ff', '#4d6bff', '#ffb300', '#ff3d8b', '#00e676', '
 // or Push: the chord comes in half a beat before the next bar and rings across it.
 const TIMING_LABEL: Record<Timing, string> = { free: 'Free', beat: 'Next beat', bar: 'Next bar', push: 'Push' }
 const TIMING_NEXT: Record<Timing, Timing> = { free: 'beat', beat: 'bar', bar: 'push', push: 'free' }
+// Fills need a waiting chord, so they show only when the timing isn't Free.
+const FILL_LABEL: Record<Fill, string> = { off: 'Off', walk: 'Bass walk', run: 'Run' }
+const FILL_NEXT: Record<Fill, Fill> = { off: 'walk', walk: 'run', run: 'off' }
 
 type Panel = null | 'songs' | 'new' | 'paste' | 'key' | 'settings' | 'section' | 'song' | 'sound' | 'keys' | { slot: number } | { dir: Direction }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number; heavy?: boolean }
@@ -96,8 +99,8 @@ export default function App() {
   }, [])
   // New choices are handed to the engine; they start on the next chord tap.
   useEffect(() => {
-    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone, timing: sec.timing ?? 'free' })
-  }, [sec.sound, sec.style, sec.pattern, sec.timing, song.attack, song.bpm, song.meter, song.padTone])
+    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone, timing: sec.timing ?? 'free', fill: sec.fill ?? 'off', scale: scalePcs(song.key) })
+  }, [sec.sound, sec.style, sec.pattern, sec.timing, sec.fill, song.attack, song.bpm, song.meter, song.padTone, song.key])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
@@ -294,6 +297,12 @@ export default function App() {
               <button className="timing-btn" aria-label={`Chord timing: ${TIMING_LABEL[sec.timing ?? 'free']}. Tap to change.`}
                 onClick={() => updateSection({ timing: TIMING_NEXT[sec.timing ?? 'free'] })}>
                 <span className="timing-cap">Change</span>{TIMING_LABEL[sec.timing ?? 'free']}
+              </button>
+            )}
+            {sec.style === 'arpeggio' && (sec.timing ?? 'free') !== 'free' && (
+              <button className="timing-btn" aria-label={`Fill before a chord: ${FILL_LABEL[sec.fill ?? 'off']}. Tap to change.`}
+                onClick={() => updateSection({ fill: FILL_NEXT[sec.fill ?? 'off'] })}>
+                <span className="timing-cap">Fill</span>{FILL_LABEL[sec.fill ?? 'off']}
               </button>
             )}
           </div>

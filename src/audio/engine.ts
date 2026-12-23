@@ -7,6 +7,8 @@ export type Attack = 'soft' | 'quick'
 export type PadTone = 'warm' | 'air' | 'soft'
 /** When a tapped chord starts in Arpeggio: at once (the tap is beat 1), or on the next beat or bar of a steady beat. */
 export type Timing = 'free' | 'beat' | 'bar' | 'push'
+/** A short fill in the beat before a waiting chord: none, a bass walk, or a quick run up. */
+export type Fill = 'off' | 'walk' | 'run'
 import { allNotesOff, midiOff, midiOn } from './midi'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
@@ -27,7 +29,7 @@ let pianoLoading: Promise<void> | null = null
 // `settings` = what the player has chosen. `live` = what is sounding now.
 // Choices move into `live` on the next chord tap, so a change never cuts or
 // re-strikes the ringing chord. Tempo (bpm) is the exception: it applies at once.
-const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone, timing: 'free' as Timing }
+const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone, timing: 'free' as Timing, fill: 'off' as Fill, scale: [0, 2, 4, 5, 7, 9, 11] }
 const live = { ...settings }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
@@ -339,6 +341,13 @@ function tick() {
   const perBeat = barShape(live.meter).perBeat
   while (nextTime < c.currentTime + 0.12) {
     // A waiting chord takes over on its beat; the pattern carries on from where it is.
+    // The beat before a waiting chord: a fill leads into it instead of the pattern.
+    if (pending && pending.choices.fill !== 'off' && nextTime < pending.at - 0.001 && nextTime >= pending.at - stepSec * perBeat - 0.001) {
+      playFill(nextTime, stepSec, perBeat)
+      nextTime += stepSec
+      step++
+      continue
+    }
     if (pending && nextTime >= pending.at - 0.001) {
       const push = pending.push
       applyPending()
@@ -382,6 +391,44 @@ function playStep(i: number, t: number, stepSec: number) {
     }
   }
   if (arpVoices.length > 80) { release(arpVoices.slice(0, -80), getContext().currentTime, 0.05); arpVoices = arpVoices.slice(-80) }
+}
+
+/** Scale notes next to `target`: `n` below it (rising), or `n` above it (falling). */
+function scaleNeighbours(target: number, n: number, scale: number[], from: 'below' | 'above') {
+  const out: number[] = []
+  const pc = (x: number) => ((x % 12) + 12) % 12
+  for (let x = target + (from === 'below' ? -1 : 1); out.length < n && Math.abs(x - target) < 24; x += from === 'below' ? -1 : 1) {
+    if (scale.includes(pc(x))) out.push(x)
+  }
+  return from === 'below' ? out.reverse() : out
+}
+
+/** One step of the fill into the waiting chord, scheduled at `t`. */
+function playFill(t: number, stepSec: number, perBeat: number) {
+  if (!pending || !current) return
+  const { v, choices } = pending
+  const k = Math.max(1, Math.round((pending.at - t) / stepSec)) // steps left before the chord
+  const j = perBeat - k // which step of the fill this is
+  if (j < 0) return
+  const sound = (midi: number, vel: number, at: number, len: number) => {
+    const voice = sendMidi(pianoReady() ? pianoVoice(midi, vel, at) : padVoice(midi, vel, at, 0.02), vel, { autoOff: stepSec * len })
+    arpVoices.push(voice)
+  }
+  if (choices.fill === 'walk') {
+    // Bass walk: scale steps leading to the new bass, from below when it goes up.
+    const target = v.bass
+    const walk = scaleNeighbours(target, perBeat, choices.scale, target >= current.bass ? 'below' : 'above')
+    const midi = walk[j]
+    if (midi !== undefined) sound(midi, 0.46 + 0.04 * j, t, 0.9)
+  } else {
+    // Run: quick 16ths climbing to the new chord's top note.
+    const top = Math.max(...v.notes)
+    const run = scaleNeighbours(top, perBeat * 2, choices.scale, 'below')
+    const a = run[j * 2], b = run[j * 2 + 1]
+    const base = 0.28 + (0.14 * j) / perBeat
+    if (a !== undefined) sound(a, base, t, 0.45)
+    if (b !== undefined) sound(b, base + 0.04, t + stepSec / 2, 0.45)
+  }
 }
 
 /** A push: the whole chord, accented, half a beat before the bar. It rings across the bar line. */
