@@ -11,9 +11,9 @@ import { Sheet } from './Sheet'
 export const MELODY_OCTAVE = 1
 
 /** Rename, copy, move or delete the current section, and type its chord order and melody. */
-export function SectionPanel({ section, index, count, songKey, joyMap, onRename, onOrder, onMelody, onMove, onDuplicate, onDelete, onClose }: {
+export function SectionPanel({ section, index, count, songKey, joyMap, onRename, onOrder, onMelody, onBassLine, onMove, onDuplicate, onDelete, onClose }: {
   section: Section; index: number; count: number; songKey: SongKey; joyMap: JoyMap
-  onRename: (name: string) => void; onOrder: (order: Section['order']) => void; onMelody: (melody: string | undefined) => void
+  onRename: (name: string) => void; onOrder: (order: Section['order']) => void; onMelody: (melody: string | undefined) => void; onBassLine: (b: 'root' | 'walk') => void
   onMove: (by: -1 | 1) => void; onDuplicate: () => void; onDelete: () => void; onClose: () => void
 }) {
   const [text, setText] = useState(() => (section.order ?? []).map((c) => chordName(c, songKey)).join('  '))
@@ -40,6 +40,16 @@ export function SectionPanel({ section, index, count, songKey, joyMap, onRename,
       </p>
       {read.unknown.length > 0 && <p className="small warn">Not read as chords: {read.unknown.slice(0, 8).join(' ')}</p>}
       {missing.length > 0 && <p className="small warn">No pad plays {missing.join(', ')}; the reminder will point to the closest pad.</p>}
+
+      <p className="label" style={{ marginTop: 12 }}>Bass line</p>
+      <div className="row">
+        <button aria-pressed={(section.bassLine ?? 'root') === 'root'} className={(section.bassLine ?? 'root') === 'root' ? 'on' : ''} onClick={() => onBassLine('root')}>Root</button>
+        <button aria-pressed={section.bassLine === 'walk'} className={section.bassLine === 'walk' ? 'on' : ''} onClick={() => onBassLine('walk')}>Walk down</button>
+      </div>
+      <p className="muted small">
+        Walk down (下行和聲): when it can, the bass steps down the scale, so D A Bm A G D plays as D A/C# Bm A G D/F#.
+        You tap the same pads; the screen shows the slash chord.
+      </p>
 
       <p className="label" style={{ marginTop: 12 }}>Melody (number notation)</p>
       <textarea className="order-box" rows={3} value={tune} aria-label="Melody"

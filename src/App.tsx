@@ -12,6 +12,7 @@ import { KeyPicker } from './components/KeyPicker'
 import { KeyStrip } from './components/KeyStrip'
 import { MELODY_OCTAVE, SectionPanel } from './components/SectionPanel'
 import { parseJianpu } from './music/jianpu'
+import { nearestBass, walkBass } from './music/bassWalk'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
 import { StartScreen } from './components/StartScreen'
@@ -70,6 +71,8 @@ export default function App() {
   const [waitSlot, setWaitSlot] = useState<number | null>(null)
   // A section's melody plays once, with the first chord after the section opens (or its tab is tapped again).
   const melodyArmed = useRef<string | null>(null)
+  // The last bass played (pitch class and key), for the Walk down bass line.
+  const lastBass = useRef<{ pc: number; midi: number } | null>(null)
   const waitTimer = useRef<number | undefined>(undefined)
   const [cueState, setCueState] = useState<Cue & { sectionId: string }>({ sectionId: '', next: 0, now: null })
 
@@ -135,8 +138,14 @@ export default function App() {
   }
 
   function sound(slot: number, base: Chord, morph = false) {
-    const c = vary(base, joyDir.current ?? armed.current, song.joyMap)
-    const v = voiceChord(c, lastVoicing.current, 62 + 12 * song.octave, song.smooth)
+    const tapped = vary(base, joyDir.current ?? armed.current, song.joyMap)
+    // Walk down: the chord's 3rd or 5th may go in the bass so the bass line steps down.
+    const walk = sec.bassLine === 'walk'
+    const c = walk ? walkBass(tapped, lastBass.current?.pc ?? null) : tapped
+    const center = 62 + 12 * song.octave
+    const v = voiceChord(c, lastVoicing.current, center, song.smooth)
+    if (walk) v.bass = nearestBass(v.bass, lastBass.current?.midi ?? null, center - 26, Math.min(center - 10, v.notes[0] - 3))
+    lastBass.current = { pc: c.bass ?? c.root, midi: v.bass }
     lastVoicing.current = v.notes
     if (morph) morphChord(v)
     else {
@@ -149,7 +158,7 @@ export default function App() {
       if (delay > 0.04) waitTimer.current = window.setTimeout(() => setWaitSlot(null), delay * 1000)
     }
     setPlaying({ sectionId: sec.id, slot, base, chord: c, name: chordName(c, song.key), bass: v.bass })
-    return c
+    return tapped // the reminder follows the chord you tapped, not the bass the walk chose
   }
 
   function flashPad(slot: number, isHeavy: boolean) {
@@ -214,7 +223,7 @@ export default function App() {
     if (!f || f.count === 0) fingerUp('pad') // MIDI notes end when the last finger lifts
   }
 
-  function stop() { stopAll(); melodyArmed.current = sec.id; setPlaying(null); setWaitSlot(null); lastVoicing.current = null; setArmed(null) }
+  function stop() { stopAll(); melodyArmed.current = sec.id; lastBass.current = null; setPlaying(null); setWaitSlot(null); lastVoicing.current = null; setArmed(null) }
 
   function openSong(id: string) { stop(); setLib((l) => markPlayed(l, id)) }
   /** Add a new song, open it, and remember it as just played. */
@@ -450,6 +459,7 @@ export default function App() {
           onRename={(name) => updateSection({ name })}
           onOrder={(order) => updateSection({ order })}
           onMelody={(melody) => updateSection({ melody })}
+          onBassLine={(bassLine) => updateSection({ bassLine })}
           onMove={(by) => updateSong((s) => {
             const sections = [...s.sections]
             const i = sections.findIndex((x) => x.id === s.sectionId)

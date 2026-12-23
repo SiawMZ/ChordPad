@@ -1,0 +1,423 @@
+{
+ "format": "chordpad-song",
+ "version": 1,
+ "song": {
+  "name": "恩典之路",
+  "key": {
+   "tonic": 2,
+   "mode": "major"
+  },
+  "meter": "4/4",
+  "bpm": 72,
+  "attack": "soft",
+  "padTone": "soft",
+  "keyStrip": "chord",
+  "octave": 0,
+  "smooth": true,
+  "joyMap": {
+   "up": "seventh",
+   "up-right": "maj7",
+   "right": "add9",
+   "down-right": "bass5",
+   "down": "sus4",
+   "down-left": "bass3",
+   "left": "flip",
+   "up-left": "dom7"
+  },
+  "mix": {
+   "piano": 0.7,
+   "pad": 0.7,
+   "reverb": 0.5
+  },
+  "sections": [
+   {
+    "name": "Intro",
+    "chords": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     }
+    ],
+    "style": "arpeggio",
+    "pattern": "half",
+    "sound": "layer",
+    "showKeys": false,
+    "timing": "free",
+    "fill": "off",
+    "order": [
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     }
+    ]
+   },
+   {
+    "name": "Verse",
+    "chords": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     }
+    ],
+    "style": "arpeggio",
+    "pattern": "p15810",
+    "sound": "piano",
+    "showKeys": false,
+    "timing": "free",
+    "fill": "off",
+    "order": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     }
+    ],
+    "bassLine": "walk"
+   },
+   {
+    "name": "Chorus",
+    "chords": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     }
+    ],
+    "style": "arpeggio",
+    "pattern": "sweep",
+    "sound": "piano",
+    "showKeys": false,
+    "timing": "beat",
+    "fill": "auto",
+    "order": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     }
+    ],
+    "bassLine": "walk"
+   },
+   {
+    "name": "Chorus+",
+    "chords": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     }
+    ],
+    "style": "arpeggio",
+    "pattern": "sweep",
+    "sound": "layer",
+    "showKeys": false,
+    "timing": "beat",
+    "fill": "auto",
+    "order": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     }
+    ],
+    "bassLine": "walk"
+   },
+   {
+    "name": "End",
+    "chords": [
+     {
+      "root": 2,
+      "quality": "maj"
+     },
+     {
+      "root": 4,
+      "quality": "m"
+     },
+     {
+      "root": 7,
+      "quality": "maj"
+     },
+     {
+      "root": 9,
+      "quality": "maj"
+     },
+     {
+      "root": 11,
+      "quality": "m"
+     }
+    ],
+    "style": "block",
+    "pattern": "flow",
+    "sound": "layer",
+    "showKeys": false,
+    "timing": "free",
+    "fill": "off",
+    "order": [
+     {
+      "root": 2,
+      "quality": "maj"
+     }
+    ]
+   }
+  ]
+ }
+}
