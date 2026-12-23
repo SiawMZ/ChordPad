@@ -7,7 +7,7 @@ import { parseChordList } from '../music/chordText'
 
 const FORMAT = 'chordpad-song'
 const VERSION = 1
-const PATTERNS = ['p158', 'p15810', 'flow', 'alberti', 'updown', 'bassChord', 'half', 'pulse', 'pop']
+const PATTERNS = ['p158', 'p15810', 'flow', 'alberti', 'updown', 'octave', 'sweep', 'bassChord', 'half', 'pulse', 'pop']
 const SOUNDS = ['piano', 'layer', 'pad']
 const PAD_TONES = ['warm', 'air', 'soft']
 
@@ -45,7 +45,7 @@ export function parsePreset(textIn: string): Song {
       pattern: pick(x.pattern, PATTERNS, 'flow'),
       sound: pick(x.sound, SOUNDS, 'piano'),
       showKeys: x.showKeys === true,
-      timing: pick(x.timing, ['free', 'beat', 'bar'], 'free'),
+      timing: pick(x.timing, ['free', 'beat', 'bar', 'push'], 'free'),
       order: (Array.isArray(x.order) ? x.order : []).slice(0, 400).map(chord).filter((c): c is Chord => c !== null),
     }
   }).filter((x) => x.chords.length > 0)

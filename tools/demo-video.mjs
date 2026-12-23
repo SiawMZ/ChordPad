@@ -22,7 +22,7 @@ const library = {
   songs: [{
     id: 'demo', name: SONG.name, key: SONG.key, meter: SONG.meter, bpm: SONG.bpm, attack: 'soft', padTone: 'soft', octave: 0, smooth: true,
     joyMap: SONG.joyMap, mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
-    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, showKeys: false })),
+    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, timing: s.timing ?? 'free', showKeys: false })),
     sectionId: 's0',
   }],
 }
@@ -138,7 +138,8 @@ for (let si = 0; si < plan.length; si++) {
     const bar = bars[bi]
     const beatMs = BEAT * (sec.slow ? 1 + (bi / bars.length) * 0.35 : 1)
     for (const name of bar) {
-      await playChord(name, ms)
+      // With Push timing the player taps during the bar before; the app brings the chord in early.
+      await playChord(name, ms - (sec.tapEarlyBeats ?? 0) * BEAT)
       log.push({ section: sec.name, chord: name, lateMs: Date.now() - (t0 + ms) })
       ms += (4 / bar.length) * beatMs
     }

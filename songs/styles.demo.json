@@ -1,0 +1,28 @@
+{
+ "name": "New styles demo",
+ "note": "Demo of the styles read from worship piano videos: Ballad octaves, Rising sweep, and Pop 3-3-2 without and with Push.",
+ "out": "styles-demo",
+ "key": { "tonic": 2, "mode": "major" },
+ "meter": "4/4",
+ "bpm": 76,
+ "metronome": false,
+ "pads": { "D": { "root": 2, "quality": "maj" }, "Bm": { "root": 11, "quality": "m" }, "G": { "root": 7, "quality": "maj" }, "A": { "root": 9, "quality": "maj" } },
+ "joyMap": { "up": "seventh", "up-right": "maj7", "right": "add9", "down-right": "bass5", "down": "sus4", "down-left": "bass3", "left": "flip", "up-left": "dom7" },
+ "sections": [
+  { "name": "Octaves", "pads": ["D", "Bm", "G", "A"], "style": "arpeggio", "pattern": "octave", "sound": "piano", "timing": "free" },
+  { "name": "Sweep", "pads": ["D", "Bm", "G", "A"], "style": "arpeggio", "pattern": "sweep", "sound": "piano", "timing": "free" },
+  { "name": "Pop", "pads": ["D", "Bm", "G", "A"], "style": "arpeggio", "pattern": "pop", "sound": "piano", "timing": "free" },
+  { "name": "Push", "pads": ["D", "Bm", "G", "A"], "style": "arpeggio", "pattern": "pop", "sound": "piano", "timing": "push" }
+ ],
+ "play": { "D": ["D"], "Bm": ["Bm"], "G": ["G"], "A": ["A"] },
+ "parts": {
+  "loop": [["D"], ["Bm"], ["G"], ["A"]],
+  "end": [["D"], ["Bm"], ["G"], ["A"], ["D"]]
+ },
+ "plan": [
+  { "name": "Ballad octaves (醫治我)", "tab": "Octaves", "part": "loop" },
+  { "name": "Rising sweep (恩典之路)", "tab": "Sweep", "part": "loop" },
+  { "name": "Pop 3-3-2, Free timing", "tab": "Pop", "part": "loop" },
+  { "name": "Pop 3-3-2 + Push (我们爱): taps 1.5 beats early", "tab": "Push", "part": "end", "tapEarlyBeats": 1.5 }
+ ]
+}

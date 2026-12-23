@@ -43,7 +43,7 @@ export type Library = { songs: Song[]; currentId: string; softPadDefault?: boole
 
 export const MAX_SLOTS = 8
 export const DEFAULT_MIX: Mix = { piano: 0.7, pad: 0.7, reverb: 0.5 }
-const VALID_PATTERNS: Pattern[] = ['p158', 'p15810', 'flow', 'alberti', 'updown', 'bassChord', 'half', 'pulse', 'pop']
+const VALID_PATTERNS: Pattern[] = ['p158', 'p15810', 'flow', 'alberti', 'updown', 'octave', 'sweep', 'bassChord', 'half', 'pulse', 'pop']
 const STORAGE_KEY = 'chordpad.library.v1'
 
 export const newId = () => Math.random().toString(36).slice(2, 10)

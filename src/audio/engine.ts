@@ -6,7 +6,7 @@ export type PlayStyle = 'block' | 'arpeggio'
 export type Attack = 'soft' | 'quick'
 export type PadTone = 'warm' | 'air' | 'soft'
 /** When a tapped chord starts in Arpeggio: at once (the tap is beat 1), or on the next beat or bar of a steady beat. */
-export type Timing = 'free' | 'beat' | 'bar'
+export type Timing = 'free' | 'beat' | 'bar' | 'push'
 import { allNotesOff, midiOff, midiOn } from './midi'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
@@ -37,7 +37,9 @@ let current: Voicing | null = null
 let struckAt = 0 // when the current block chord was struck
 let arpBoost = 1 // > 1 after a heavy (two-finger) tap in Arpeggio, until the next chord
 // A chord tapped in Next beat / Next bar timing, waiting for its beat. A newer tap replaces it.
-let pending: { v: Voicing; at: number; choices: typeof settings; heavy: boolean } | null = null
+let pending: { v: Voicing; at: number; choices: typeof settings; heavy: boolean; push: boolean } | null = null
+/** After a push, the chord is already ringing: skip the next bar's first step. */
+let skipDownbeat = false
 // How late a tap can be and still count for the beat (or bar) that just passed, in beats.
 const LATE_GRACE_BEATS = 0.25
 
@@ -337,7 +339,22 @@ function tick() {
   const perBeat = barShape(live.meter).perBeat
   while (nextTime < c.currentTime + 0.12) {
     // A waiting chord takes over on its beat; the pattern carries on from where it is.
-    if (pending && nextTime >= pending.at - 0.001) applyPending()
+    if (pending && nextTime >= pending.at - 0.001) {
+      const push = pending.push
+      applyPending()
+      if (push) {
+        playPush(nextTime, stepSec)
+        nextTime += stepSec
+        step++
+        continue
+      }
+    }
+    if (skipDownbeat && step % barShape(live.meter).steps === 0) {
+      skipDownbeat = false
+      nextTime += stepSec
+      step++
+      continue
+    }
     // Small human variation: on-beat notes stay exact, others drift a few ms late.
     playStep(step, nextTime + (step % perBeat === 0 ? 0 : Math.random() * 0.012), stepSec)
     nextTime += stepSec
@@ -356,7 +373,29 @@ function playStep(i: number, t: number, stepSec: number) {
     arpVoices.push(v)
     if (!pedal) release([v], t + stepSec * (st.hold ?? 1.6), 0.25)
   }
+  // A 16th note halfway through the step.
+  if (st.and) {
+    const ta = t + stepSec / 2
+    for (const midi of st.and.notes) {
+      const vel = Math.min(0.95, st.and.vel * (0.92 + Math.random() * 0.16) * arpBoost)
+      arpVoices.push(sendMidi(pianoReady() ? pianoVoice(midi, vel, ta) : padVoice(midi, vel, ta, 0.02), vel, { autoOff: stepSec * 0.45 }))
+    }
+  }
   if (arpVoices.length > 80) { release(arpVoices.slice(0, -80), getContext().currentTime, 0.05); arpVoices = arpVoices.slice(-80) }
+}
+
+/** A push: the whole chord, accented, half a beat before the bar. It rings across the bar line. */
+function playPush(t: number, stepSec: number) {
+  if (!current) return
+  const { pedal } = buildBar(live.pattern, live.meter, current)
+  const notes = [...new Set([current.bass, ...current.notes])]
+  for (const midi of notes) {
+    const vel = Math.min(0.95, (midi === current.bass ? 0.56 : 0.44) * arpBoost)
+    const voice = sendMidi(pianoReady() ? pianoVoice(midi, vel, t) : padVoice(midi, vel, t, 0.02), vel, { autoOff: stepSec * 2.6 })
+    arpVoices.push(voice)
+    if (!pedal) release([voice], t + stepSec * 3, 0.25)
+  }
+  skipDownbeat = true
 }
 
 /** The old chord hands over to a new one at `at`, like lifting the sustain pedal, without restarting the beat. */
@@ -385,15 +424,21 @@ function applyPending() {
  * Returns the start time and step, or null to start at once (the tap was only a
  * little late for the beat that just passed).
  */
-function quantizedStart(now: number, unit: 'beat' | 'bar') {
+function quantizedStart(now: number, unit: 'beat' | 'bar' | 'push') {
   const stepSec = stepSeconds(live.meter, settings.bpm)
   const shape = barShape(live.meter)
   const size = unit === 'beat' ? shape.perBeat : shape.steps
   const pos = step - (nextTime - now) / stepSec // where `now` is, in steps since beat 1
   const prev = Math.floor(pos / size) * size
+  if (unit === 'push') {
+    // The last eighth of the bar. A tap already inside it pushes at once.
+    const target = prev + size - 1
+    if (pos >= target - 0.05) return { late: false as const, now: true as const, at: now + 0.005, step: target, stepSec }
+    return { late: false as const, now: false as const, at: nextTime + (target - step) * stepSec, step: target, stepSec }
+  }
   if ((pos - prev) / shape.perBeat <= LATE_GRACE_BEATS) return { late: true as const, prev, pos, stepSec }
   const at = nextTime + (prev + size - step) * stepSec
-  return { late: false as const, at, step: prev + size, stepSec }
+  return { late: false as const, now: false as const, at, step: prev + size, stepSec }
 }
 
 function startClockAt(t: number) {
@@ -453,6 +498,7 @@ export function playChord(v: Voicing): number {
   const c = getContext()
   const t = c.currentTime
   pending = null // a newer tap replaces a chord still waiting
+  skipDownbeat = false
   const prevStyle = live.style
   const styleChanged = settings.style !== prevStyle
   // Next beat / Next bar: the beat keeps running and the chord waits for it.
@@ -468,7 +514,17 @@ export function playChord(v: Voicing): number {
       nextTime = t + (step - q.pos) * q.stepSec
       return 0
     }
-    pending = { v, at: q.at, choices: { ...settings }, heavy: false }
+    if (q.now) {
+      // Inside the last eighth already: push now, and keep the beat.
+      Object.assign(live, settings)
+      arpBoost = 1
+      handOver(v, q.at)
+      playPush(q.at, q.stepSec)
+      // The rest of this last eighth belongs to the push: carry on from the next bar.
+      if (step <= q.step) { nextTime += (q.step + 1 - step) * q.stepSec; step = q.step + 1 }
+      return 0
+    }
+    pending = { v, at: q.at, choices: { ...settings }, heavy: false, push: settings.timing === 'push' }
     // Steps already scheduled past that beat were for the old chord: take them back.
     if (q.at < nextTime - 0.001) {
       arpVoices = cancelFrom(arpVoices, q.at)
@@ -577,6 +633,7 @@ export function stopAll() {
   const c = getContext()
   stopClock()
   pending = null
+  skipDownbeat = false
   release([...held, ...arpVoices, ...manualVoices, ...padBed], c.currentTime, 0.4)
   allNotesOff()
   held = []

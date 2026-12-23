@@ -31,9 +31,10 @@ import {
 // They mark the section tabs and the section name on the screen; the rest of the app keeps one fixed accent.
 const SECTION_COLORS = ['#00c2ff', '#4d6bff', '#ffb300', '#ff3d8b', '#00e676', '#b05cff', '#ff5a1f', '#1de9b6']
 
-// Chord timing in Arpeggio: Free (the tap is beat 1), or wait for the next beat or bar.
-const TIMING_LABEL: Record<Timing, string> = { free: 'Free', beat: 'Next beat', bar: 'Next bar' }
-const TIMING_NEXT: Record<Timing, Timing> = { free: 'beat', beat: 'bar', bar: 'free' }
+// Chord timing in Arpeggio: Free (the tap is beat 1), wait for the next beat or bar,
+// or Push: the chord comes in half a beat before the next bar and rings across it.
+const TIMING_LABEL: Record<Timing, string> = { free: 'Free', beat: 'Next beat', bar: 'Next bar', push: 'Push' }
+const TIMING_NEXT: Record<Timing, Timing> = { free: 'beat', beat: 'bar', bar: 'push', push: 'free' }
 
 type Panel = null | 'songs' | 'new' | 'paste' | 'key' | 'settings' | 'section' | 'song' | 'sound' | 'keys' | { slot: number } | { dir: Direction }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number; heavy?: boolean }
