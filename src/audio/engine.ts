@@ -7,8 +7,10 @@ export type Attack = 'soft' | 'quick'
 export type PadTone = 'warm' | 'air' | 'soft'
 /** When a tapped chord starts in Arpeggio: at once (the tap is beat 1), or on the next beat or bar of a steady beat. */
 export type Timing = 'free' | 'beat' | 'bar' | 'push'
-/** A short fill in the beat before a waiting chord: none, a bass walk, or a quick run up. */
-export type Fill = 'off' | 'walk' | 'run'
+/** A short fill in the beat before a waiting chord: none, chosen for each change (Auto), a bass walk, or a quick run up. */
+export type Fill = 'off' | 'auto' | 'walk' | 'run'
+/** The fills a chord change can get. Auto picks one of these for each change. */
+export type FillKind = 'none' | 'walk' | 'pass' | 'octave' | 'run' | 'rundown'
 import { allNotesOff, midiOff, midiOn } from './midi'
 import { barShape, buildBar, stepSeconds, type Meter, type Pattern, type Voicing } from './patterns'
 export type { Meter, Pattern, Voicing }
@@ -29,7 +31,7 @@ let pianoLoading: Promise<void> | null = null
 // `settings` = what the player has chosen. `live` = what is sounding now.
 // Choices move into `live` on the next chord tap, so a change never cuts or
 // re-strikes the ringing chord. Tempo (bpm) is the exception: it applies at once.
-const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone, timing: 'free' as Timing, fill: 'off' as Fill, scale: [0, 2, 4, 5, 7, 9, 11] }
+const settings = { sound: 'piano' as SoundName, style: 'block' as PlayStyle, attack: 'quick' as Attack, bpm: 80, pattern: 'flow' as Pattern, meter: '4/4' as Meter, padTone: 'soft' as PadTone, timing: 'free' as Timing, fill: 'off' as Fill, scale: [0, 2, 4, 5, 7, 9, 11], section: '' }
 const live = { ...settings }
 let held: Voice[] = [] // block-chord voices
 let arpVoices: Voice[] = []
@@ -39,7 +41,13 @@ let current: Voicing | null = null
 let struckAt = 0 // when the current block chord was struck
 let arpBoost = 1 // > 1 after a heavy (two-finger) tap in Arpeggio, until the next chord
 // A chord tapped in Next beat / Next bar timing, waiting for its beat. A newer tap replaces it.
-let pending: { v: Voicing; at: number; choices: typeof settings; heavy: boolean; push: boolean } | null = null
+type Waiting = { v: Voicing; at: number; choices: typeof settings; heavy: boolean; push: boolean; fill: FillKind; tappedAt: number }
+let pending: Waiting | null = null
+/** A second chord tapped while one was already waiting for the bar: it follows the first. */
+let queued: Waiting | null = null
+let lastFill: FillKind = 'none'
+/** The fills Auto picked, newest last (for tests and the demo log). */
+export const fillHistory: FillKind[] = []
 /** After a push, the chord is already ringing: skip the next bar's first step. */
 let skipDownbeat = false
 // How late a tap can be and still count for the beat (or bar) that just passed, in beats.
@@ -342,11 +350,12 @@ function tick() {
   while (nextTime < c.currentTime + 0.12) {
     // A waiting chord takes over on its beat; the pattern carries on from where it is.
     // The beat before a waiting chord: a fill leads into it instead of the pattern.
-    if (pending && pending.choices.fill !== 'off' && nextTime < pending.at - 0.001 && nextTime >= pending.at - stepSec * perBeat - 0.001) {
-      playFill(nextTime, stepSec, perBeat)
-      nextTime += stepSec
-      step++
-      continue
+    if (pending && pending.fill !== 'none' && nextTime < pending.at - 0.001 && nextTime >= pending.at - stepSec * perBeat - 0.001) {
+      if (playFill(nextTime, stepSec, perBeat)) {
+        nextTime += stepSec
+        step++
+        continue
+      }
     }
     if (pending && nextTime >= pending.at - 0.001) {
       const push = pending.push
@@ -403,31 +412,77 @@ function scaleNeighbours(target: number, n: number, scale: number[], from: 'belo
   return from === 'below' ? out.reverse() : out
 }
 
-/** One step of the fill into the waiting chord, scheduled at `t`. */
-function playFill(t: number, stepSec: number, perBeat: number) {
-  if (!pending || !current) return
-  const { v, choices } = pending
+/**
+ * Auto: which fill suits this chord change? A pianist looks at how far the bass moves,
+ * where the change falls in the song, and avoids the same fill twice in a row.
+ */
+export function chooseFill(fromBass: number, toBass: number, place: 'mid' | 'line' | 'section', last: FillKind): FillKind {
+  const d = ((toBass - fromBass) % 12 + 12) % 12
+  const dist = Math.min(d, 12 - d) // 0 same, 1-2 a step, 3-4 a third, 5-6 a fourth or fifth
+  let pick: FillKind
+  if (place === 'section') pick = 'run'
+  else if (place === 'line') pick = dist >= 5 ? 'walk' : 'run'
+  else if (dist === 0) pick = 'octave'
+  else if (dist <= 2) pick = 'none'
+  else if (dist <= 4) pick = 'pass'
+  else pick = 'walk'
+  // Variety: the same fill twice in a row sounds mechanical, so swap for a close cousin.
+  const cousin: Record<FillKind, FillKind> = { walk: 'pass', pass: 'walk', run: 'rundown', rundown: 'run', octave: 'none', none: 'none' }
+  return pick !== 'none' && pick === last ? cousin[pick] : pick
+}
+
+/**
+ * One step of the fill into the waiting chord, scheduled at `t`. Returns false when
+ * this step isn't part of the fill, so the pattern plays it as usual.
+ */
+function playFill(t: number, stepSec: number, perBeat: number): boolean {
+  if (!pending || !current) return false
+  const { v, choices, fill } = pending
   const k = Math.max(1, Math.round((pending.at - t) / stepSec)) // steps left before the chord
   const j = perBeat - k // which step of the fill this is
-  if (j < 0) return
+  if (j < 0) return false
   const sound = (midi: number, vel: number, at: number, len: number) => {
     const voice = sendMidi(pianoReady() ? pianoVoice(midi, vel, at) : padVoice(midi, vel, at, 0.02), vel, { autoOff: stepSec * len })
     arpVoices.push(voice)
   }
-  if (choices.fill === 'walk') {
-    // Bass walk: scale steps leading to the new bass, from below when it goes up.
-    const target = v.bass
-    const walk = scaleNeighbours(target, perBeat, choices.scale, target >= current.bass ? 'below' : 'above')
-    const midi = walk[j]
-    if (midi !== undefined) sound(midi, 0.46 + 0.04 * j, t, 0.9)
-  } else {
-    // Run: quick 16ths climbing to the new chord's top note.
-    const top = Math.max(...v.notes)
-    const run = scaleNeighbours(top, perBeat * 2, choices.scale, 'below')
-    const a = run[j * 2], b = run[j * 2 + 1]
-    const base = 0.28 + (0.14 * j) / perBeat
+  const target = v.bass
+  const up = target >= current.bass
+  const top = Math.max(...v.notes)
+  const pair = (notes: number[], base: number) => {
+    const a = notes[j * 2], b = notes[j * 2 + 1]
     if (a !== undefined) sound(a, base, t, 0.45)
     if (b !== undefined) sound(b, base + 0.04, t + stepSec / 2, 0.45)
+  }
+  switch (fill) {
+    case 'walk': {
+      // Bass walk: scale steps leading to the new bass, from below when it goes up.
+      const midi = scaleNeighbours(target, perBeat, choices.scale, up ? 'below' : 'above')[j]
+      if (midi !== undefined) sound(midi, 0.46 + 0.04 * j, t, 0.9)
+      return true
+    }
+    case 'pass': {
+      // One passing note on the last eighth, the scale note next to the new bass.
+      if (k !== 1) return false
+      const midi = scaleNeighbours(target, 1, choices.scale, up ? 'below' : 'above')[0]
+      if (midi !== undefined) sound(midi, 0.48, t, 0.9)
+      return true
+    }
+    case 'octave': {
+      // The same bass again: jump it up an octave and back, so the chord moves.
+      const notes = [current.bass, current.bass + 12, current.bass + 7]
+      sound(notes[j] ?? current.bass + 12, 0.44 + 0.03 * j, t, 0.9)
+      return true
+    }
+    case 'run':
+      // Quick 16ths climbing to just below the new chord's top note.
+      pair(scaleNeighbours(top, perBeat * 2, choices.scale, 'below'), 0.28 + (0.14 * j) / perBeat)
+      return true
+    case 'rundown':
+      // Quick 16ths falling to just above the new chord's top note.
+      pair(scaleNeighbours(top, perBeat * 2, choices.scale, 'above').reverse(), 0.4 - (0.08 * j) / perBeat)
+      return true
+    default:
+      return false
   }
 }
 
@@ -464,6 +519,7 @@ function applyPending() {
   Object.assign(live, p.choices)
   arpBoost = p.heavy ? 1.6 : 1
   handOver(p.v, p.at)
+  if (queued) { pending = queued; queued = null }
 }
 
 /**
@@ -506,8 +562,8 @@ function stopClock() {
  * When should a new chord start? A tap a little before a beat waits for that
  * beat; any other tap starts now and becomes the new beat 1. The tempo stays steady.
  */
-function snapTime(now: number) {
-  if (timer === null) return now + 0.005
+function snapTime(now: number): { at: number; grid: number } {
+  if (timer === null) return { at: now + 0.005, grid: now + 0.005 }
   const stepSec = stepSeconds(live.meter, settings.bpm)
   const beatSec = stepSec * barShape(live.meter).perBeat
   // Time of the beat at or before `now`, worked out from the running grid.
@@ -516,8 +572,11 @@ function snapTime(now: number) {
   const beatIndex = Math.floor(posSteps / perBeat)
   const lastBeat = nextTime - (step - beatIndex * perBeat) * stepSec
   const frac = (now - lastBeat) / beatSec
-  if (frac > 0.7) return lastBeat + beatSec // early tap: wait for the beat (at most 30% of a beat)
-  return now + 0.005
+  if (frac > 0.7) return { at: lastBeat + beatSec, grid: lastBeat + beatSec } // early tap: wait for the beat (at most 30% of a beat)
+  // A little late for the beat that just passed: the chord starts now, but the beat stays
+  // where it was, so the bars don't drift by the lateness of every tap.
+  if (frac <= LATE_GRACE_BEATS) return { at: now + 0.005, grid: lastBeat }
+  return { at: now + 0.005, grid: now + 0.005 }
 }
 
 function startPadBed(v: Voicing, t: number) {
@@ -544,7 +603,12 @@ export function setSettings(s: Partial<typeof settings>) {
 export function playChord(v: Voicing): number {
   const c = getContext()
   const t = c.currentTime
-  pending = null // a newer tap replaces a chord still waiting
+  // A newer tap replaces a chord still waiting, unless (Next bar / Push) that chord was
+  // tapped a while ago: then both play, the earlier one first (see below).
+  const hadQueue = queued !== null
+  const earlier = hadQueue ? null : pending
+  if (hadQueue) queued = null // two were waiting: this tap replaces the second
+  else pending = null
   skipDownbeat = false
   const prevStyle = live.style
   const styleChanged = settings.style !== prevStyle
@@ -571,7 +635,49 @@ export function playChord(v: Voicing): number {
       if (step <= q.step) { nextTime += (q.step + 1 - step) * q.stepSec; step = q.step + 1 }
       return 0
     }
-    pending = { v, at: q.at, choices: { ...settings }, heavy: false, push: settings.timing === 'push' }
+    // Two chords before one bar line (say G then A in the same bar): a chord you tapped is
+    // never dropped. The one already waiting comes in on the next beat; this one takes the bar.
+    let first: Waiting | null = hadQueue ? pending : null
+    if (earlier && (settings.timing === 'bar' || settings.timing === 'push') && t - earlier.tappedAt > 0.4) {
+      const qb = quantizedStart(t, 'beat')
+      if (qb.late) {
+        if (earlier.fill !== 'none' && fillHistory.length) fillHistory[fillHistory.length - 1] = 'none'
+        Object.assign(live, earlier.choices)
+        arpBoost = 1
+        handOver(earlier.v, t + 0.005)
+        playStep(qb.prev, t + 0.005, qb.stepSec)
+        step = Math.ceil(qb.pos + 0.01)
+        nextTime = t + (step - qb.pos) * qb.stepSec
+      } else if (qb.at < q.at - 0.001) {
+        earlier.at = qb.at
+        earlier.push = false
+        if (earlier.fill !== 'none' && fillHistory.length) fillHistory[fillHistory.length - 1] = 'none'
+        earlier.fill = 'none' // no room for a fill
+        if (qb.at < nextTime - 0.001) {
+          arpVoices = cancelFrom(arpVoices, qb.at)
+          nextTime = qb.at
+          step = qb.step
+        }
+        first = earlier
+      }
+    }
+    const from = first?.v ?? current
+    // Which fill leads into it: the section's own, or Auto's choice for this change.
+    let fill: FillKind = settings.fill === 'off' ? 'none' : settings.fill === 'auto' ? 'none' : settings.fill
+    if (settings.fill === 'auto') {
+      const { steps } = barShape(live.meter)
+      // On a bar line (or a push just before it), every 4th bar starts a new line of the song.
+      const toBar = (steps - (q.step % steps)) % steps
+      const bar = (q.step + toBar) / steps
+      const place = settings.section !== live.section ? 'section' : toBar <= 1 && bar % 4 === 0 ? 'line' : 'mid'
+      fill = chooseFill(from.bass, v.bass, place, lastFill)
+      lastFill = fill
+      fillHistory.push(fill)
+      if (fillHistory.length > 64) fillHistory.shift()
+    }
+    const mine: Waiting = { v, at: q.at, choices: { ...settings }, heavy: false, push: settings.timing === 'push', fill, tappedAt: t }
+    if (first) { pending = first; queued = mine; return q.at - t }
+    pending = mine
     // Steps already scheduled past that beat were for the old chord: take them back.
     if (q.at < nextTime - 0.001) {
       arpVoices = cancelFrom(arpVoices, q.at)
@@ -588,7 +694,8 @@ export function playChord(v: Voicing): number {
     arpVoices = []
   }
   // When the pattern keeps running (Arpeggio → Arpeggio), the change lands on the beat.
-  const at = settings.style === 'arpeggio' && !styleChanged ? snapTime(t) : t + 0.005
+  const snap = settings.style === 'arpeggio' && !styleChanged ? snapTime(t) : { at: t + 0.005, grid: t + 0.005 }
+  const at = snap.at
   Object.assign(live, settings)
   arpBoost = 1
   current = v
@@ -598,10 +705,13 @@ export function playChord(v: Voicing): number {
     held = []
     manualVoices = []
     arpVoices = cancelFrom(arpVoices, at)
-    release(arpVoices, at, 0.15) // like lifting the sustain pedal on the new chord
+    // Old notes that only just started (a late tap): cut them short so they don't clash with the new bass.
+    release(arpVoices.filter((x) => x.at >= snap.grid - 0.001), at, 0.04)
+    release(arpVoices.filter((x) => x.at < snap.grid - 0.001), at, 0.15) // like lifting the sustain pedal on the new chord
     arpVoices = []
     startPadBed(v, at)
-    startClockAt(at)
+    // The clock restarts from the beat (in the past for a late tap): its first step sounds at once.
+    startClockAt(snap.grid)
     return at - t
   }
   // Block and Manual: the chord pad plays the whole chord, ringing until the next one.
@@ -676,10 +786,43 @@ export function morphChord(v: Voicing) {
   held = [...keep, ...added.flatMap((m) => blockVoices(m, m === v.bass ? 0.6 : justStruck ? 0.42 : 0.34, t))]
 }
 
+// ---- Melody (a section's typed number notation, played over the chords) ------------
+
+let melodyVoices: Voice[] = []
+
+/**
+ * Play a melody starting `delay` seconds from now, in time with the song's tempo.
+ * One beat = a quarter note (an eighth in 6/8). It keeps going across chord changes.
+ */
+export function playMelody(notes: { midi: number | null; start: number; len: number }[], delay: number) {
+  stopMelody()
+  const t0 = getContext().currentTime + Math.max(0.005, delay)
+  const stepSec = stepSeconds(settings.meter, settings.bpm)
+  const beatSec = settings.meter === '6/8' ? stepSec : stepSec * barShape(settings.meter).perBeat
+  for (const n of notes) {
+    if (n.midi === null) continue
+    const t = t0 + n.start * beatSec
+    const len = n.len * beatSec
+    const vel = 0.55
+    const v = sendMidi(pianoReady() ? pianoVoice(n.midi, vel, t) : padVoice(n.midi, vel, t, 0.02), vel, { autoOff: len * 0.95 })
+    melodyVoices.push(v)
+    release([v], t + len * 0.97, 0.12)
+  }
+}
+
+export function stopMelody() {
+  const t = getContext().currentTime
+  melodyVoices = cancelFrom(melodyVoices, t)
+  release(melodyVoices, t, 0.2)
+  melodyVoices = []
+}
+
 export function stopAll() {
   const c = getContext()
   stopClock()
+  stopMelody()
   pending = null
+  queued = null
   skipDownbeat = false
   release([...held, ...arpVoices, ...manualVoices, ...padBed], c.currentTime, 0.4)
   allNotesOff()

@@ -100,12 +100,18 @@ export function buildBar(p: Pattern, meter: Meter, v: Voicing): Bar {
         : fit([n([b], 0.6), rest, n([b + 12], 0.4), n([b], 0.46), n([t3, t5], 0.38), n([b + 12], 0.36), n([b], 0.42), n([t3, t5], 0.32)]) }
     }
     case 'sweep': {
-      // Rising sweep: low root, then a quick climb 5-1-2 (16ths) up to the 3rd, which rings.
-      const climb = (vel: number): Step => ({ notes: [b + 7], vel, and: { notes: [b + 12], vel: vel * 0.9 } })
+      // Rising sweep: low root, a quick 5-1 (16ths), the added 2, then up through the chord
+      // into its smooth right-hand notes (`u`, which move little from chord to chord), and
+      // back down, so each bar flows into the next chord instead of starting over.
       const nine = b + 14, t3 = above(third, nine), t5 = above(fifth, t3)
-      return { pedal: true, steps: triple
-        ? [n([b], 0.6), climb(0.36), n([nine], 0.38), n([t3], 0.44), n([t5], 0.34), rest]
-        : fit([n([b], 0.6), climb(0.36), n([nine], 0.38), n([t3], 0.44), rest, n([t5], 0.34), climb(0.32), n([nine], 0.34)]) }
+      const up = [nine, t3, t5, ...u.filter((x) => x > t5)].slice(0, 5)
+      const down = [...up].reverse().slice(1).concat([b + 12, b + 7])
+      const line = up.concat(down)
+      const slots = triple ? 4 : 6
+      const peak = up.length - 1
+      const tail = line.slice(0, slots).map((x, i) => n([x], i <= peak ? 0.36 + (0.08 * i) / Math.max(1, peak) : 0.38 - 0.03 * (i - peak)))
+      const climb: Step = { notes: [b + 7], vel: 0.36, and: { notes: [b + 12], vel: 0.33 } }
+      return { pedal: true, steps: triple ? [n([b], 0.6), climb, ...tail] : [n([b], 0.6), climb, ...tail] }
     }
     case 'bassChord':
       if (meter === '6/8') return { pedal: false, steps: [n([b], 0.58, 3), n(all, 0.32, 0.9), n(all, 0.3, 0.9), n([b + 7], 0.46, 3), n(all, 0.32, 0.9), n(all, 0.3, 0.9)] }

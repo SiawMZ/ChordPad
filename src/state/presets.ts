@@ -46,7 +46,8 @@ export function parsePreset(textIn: string): Song {
       sound: pick(x.sound, SOUNDS, 'piano'),
       showKeys: x.showKeys === true,
       timing: pick(x.timing, ['free', 'beat', 'bar', 'push'], 'free'),
-      fill: pick(x.fill, ['off', 'walk', 'run'], 'off'),
+      fill: pick(x.fill, ['off', 'auto', 'walk', 'run'], 'off'),
+      melody: typeof x.melody === 'string' && x.melody.trim() ? x.melody.slice(0, 2000) : undefined,
       order: (Array.isArray(x.order) ? x.order : []).slice(0, 400).map(chord).filter((c): c is Chord => c !== null),
     }
   }).filter((x) => x.chords.length > 0)

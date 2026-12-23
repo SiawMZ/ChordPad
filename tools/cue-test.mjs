@@ -21,7 +21,7 @@ for (const [name, w, h] of [['landscape', 844, 390], ['portrait', 390, 780]]) {
   const next = () => page.locator('.cue-chip.next').innerText()
   const ring = async () => {
     const pad = page.locator('.pad.next')
-    return `${await pad.locator('.chord').innerText()}${await pad.locator('.next-dir').count() ? ' ' + await pad.locator('.next-dir').innerText() : ''}`
+    return `${await pad.locator('.chord').innerText()}${await pad.locator('.next-dir').count() ? ' ' + await pad.locator('.next-dir b').innerText() : ''}`
   }
   ok((await next()).endsWith('D') && await ring() === 'D', `${name}: before any tap, next = D, ring on D`)
   const tapPad = (label) => page.locator('.pad', { has: page.locator('.chord', { hasText: new RegExp(`^${label}$`) }) }).dispatchEvent('pointerdown')

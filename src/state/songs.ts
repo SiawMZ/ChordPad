@@ -16,7 +16,8 @@ export type Section = {
   showKeys: boolean // the key strip under the pads (in Block or Arpeggio)
   order?: Chord[] // the chords in the order they're played, for the next-chord reminder
   timing?: Timing // Arpeggio: when a tapped chord starts (Free if missing)
-  fill?: Fill // Arpeggio with a waiting chord: lead into it with a bass walk or a run (Off if missing)
+  melody?: string // number notation played once when the section starts (intro, interlude, ending)
+  fill?: Fill // Arpeggio with a waiting chord: lead into it (Auto picks per change), a bass walk or a run (Off if missing)
 }
 
 export type Mix = { piano: number; pad: number; reverb: number } // knob levels, 0–1

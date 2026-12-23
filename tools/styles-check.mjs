@@ -25,7 +25,7 @@ async function run(script) {
     window.__sent = []
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
     const chord = (root, quality = 'maj') => th.voiceChord({ root, quality }, null, 62, false)
-    const C = { D: chord(2), G: chord(7), A: chord(9) }
+    const C = { D: chord(2), G: chord(7), A: chord(9), Em: chord(4, 'm'), Bm: chord(11, 'm') }
     const t0 = performance.now()
     const at = async (sec) => { await sleep(Math.max(0, t0 + sec * 1000 - performance.now())) }
     const taps = []
@@ -36,7 +36,7 @@ async function run(script) {
       else if (what) taps.push({ name: what, at: performance.now() - t0, wait: e.playChord(C[what]) })
     }
     const start = window.__sent[0].ts
-    return { taps, notes: window.__sent.map((s) => [+((s.ts - start) / 1000).toFixed(3), s.note]), chords: Object.fromEntries(Object.entries(C).map(([k, v]) => [k, { bass: v.bass, notes: v.notes }])) }
+    return { fills: [...e.fillHistory], taps, notes: window.__sent.map((s) => [+((s.ts - start) / 1000).toFixed(3), s.note]), chords: Object.fromEntries(Object.entries(C).map(([k, v]) => [k, { bass: v.bass, notes: v.notes }])) }
   }, script)
 }
 const near = (x, y, tol = 0.03) => Math.abs(x - y) <= tol
@@ -99,5 +99,35 @@ const at = (notes, t, tol = 0.03) => notes.filter(([s]) => near(s, t, tol)).map(
   const r = await run([[0, 'D', { style: 'arpeggio', sound: 'piano', pattern: 'p15810', meter: '4/4', bpm: 60, timing: 'bar', fill: 'off' }], [1.3, 'G'], [4.4, 'stop']])
   const D = [r.chords.D.bass, ...r.chords.D.notes]
   ok(at(r.notes, 3.0).every((n) => D.includes(n) || D.some((d) => (d - n) % 12 === 0)), 'Fill Off: the D pattern plays its last beat as before')
+}
+// 6. Auto fills (Next bar, D major, a bar = 4 s). Expected picks:
+//    D→G (a 4th): walk · G→Em (a 3rd): pass · Em→A (a 4th): walk · A→D into bar 4 (a new line): walk,
+//    but the last was a walk, so its cousin, pass · D→D (same bass): octave · D→G into a new section: run.
+{
+  const scale = [2, 4, 6, 7, 9, 11, 1]
+  const r = await run([[0, 'D', { style: 'arpeggio', sound: 'piano', pattern: 'p15810', meter: '4/4', bpm: 60, timing: 'bar', fill: 'auto', scale, section: 'a' }],
+    [1.3, 'G'], [5.3, 'Em'], [9.3, 'A'], [13.3, 'D'], [17.3, 'D'], [21.3, 'G', { section: 'b' }], [25.2, 'stop']])
+  const picks = r.fills.slice(-6)
+  console.log('auto picks:', picks.join(' '))
+  ok(JSON.stringify(picks) === JSON.stringify(['walk', 'pass', 'walk', 'pass', 'octave', 'run']), 'Auto: walk for a 4th, pass for a 3rd, no repeat twice, octave for the same bass, run into a new section')
+  const eb = r.chords.Em.bass, db = r.chords.D.bass, inKey = (n) => scale.includes(n % 12)
+  const p7 = at(r.notes, 7.5)
+  ok(p7.length === 1 && inKey(p7[0]) && Math.abs(p7[0] - eb) <= 2 && p7[0] !== eb, `Auto pass: one scale note next to Em's bass on the last eighth (got ${p7}, Em bass ${eb})`)
+  ok(at(r.notes, 7.0).length > 0 && !at(r.notes, 7.0).some((n) => Math.abs(n - eb) <= 2 && n < 60), 'Auto pass: the beat before it is still the pattern')
+  ok(at(r.notes, 19.0).includes(db) && at(r.notes, 19.5).includes(db + 12), 'Auto octave: the bass, then an octave up, before the repeated D')
+  const run4 = [23.0, 23.25, 23.5, 23.75].map((t) => at(r.notes, t))
+  ok(run4.every((x) => x.length === 1) && run4.every((x, i) => i === 0 || x[0] > run4[i - 1][0]), 'Auto run: four rising 16ths into the new section')
+}
+// 7. Two chords before one bar line (Next bar, a bar = 4 s): G tapped at 1.3 s waits for 4.0 s;
+//    A tapped at 2.5 s (well after) means both: G comes in on the next beat (3.0 s), A on the bar (4.0 s).
+//    A quick correction (Bm at 5.3 s, then Em 0.2 s later) still replaces: only Em plays, at 8.0 s.
+{
+  const r = await run([[0, 'D', { style: 'arpeggio', sound: 'piano', pattern: 'p15810', meter: '4/4', bpm: 60, timing: 'bar', fill: 'off' }],
+    [1.3, 'G'], [2.5, 'A'], [5.3, 'Bm'], [5.5, 'Em'], [9.2, 'stop']])
+  const has = (t, name) => at(r.notes, t).includes(r.chords[name].bass)
+  ok(at(r.notes, 3.0).some((n) => n % 12 === r.chords.G.bass % 12), `Two chords in a bar: G comes in on the next beat, 3.0 s (got ${at(r.notes, 3.0)})`)
+  ok(has(4.0, 'A'), `Two chords in a bar: A takes the bar line, 4.0 s (got ${at(r.notes, 4.0)})`)
+  ok(!r.notes.some(([t, n]) => t > 5.3 && t < 8.5 && n === r.chords.Bm.bass), 'Quick correction: Bm (replaced 0.2 s later) never plays')
+  ok(has(8.0, 'Em'), 'Quick correction: Em plays on the bar, 8.0 s')
 }
 await browser.close()

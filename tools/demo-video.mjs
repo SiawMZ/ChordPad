@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core'
 // The app's address: BASE=… (default: the https dev server, `npm run dev:https`).
 const BASE = process.env.BASE ?? 'https://localhost:5174'
 import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 
 // The song file: its set-up (pads, sections, joystick), chart parts and the plan.
 const SONG_FILE = process.argv[2] ?? 'songs/zanmei-zhiquan.demo.json'
@@ -22,7 +22,7 @@ const library = {
   songs: [{
     id: 'demo', name: SONG.name, key: SONG.key, meter: SONG.meter, bpm: SONG.bpm, attack: 'soft', padTone: 'soft', octave: 0, smooth: true,
     joyMap: SONG.joyMap, mix: { piano: 0.7, pad: 0.7, reverb: 0.5 },
-    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, timing: s.timing ?? 'free', fill: s.fill ?? 'off', showKeys: false })),
+    sections: SONG.sections.map((s, i) => ({ id: `s${i}`, name: s.name, chords: s.pads.map((n) => SONG.pads[n]), style: s.style, pattern: s.pattern, sound: s.sound, timing: s.timing ?? 'free', fill: s.fill ?? 'off', melody: s.melody, showKeys: false })),
     sectionId: 's0',
   }],
 }
@@ -36,8 +36,14 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true, args:
 const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 844, height: 390 }, hasTouch: true, deviceScaleFactor: 1 })
 await context.addInitScript((lib) => {
   localStorage.setItem('chordpad.library.v1', JSON.stringify(lib))
-  localStorage.setItem('chordpad.prefs.v1', JSON.stringify({ joySize: 'M', joySide: 'right', fullscreen: false }))
-}, library)
+  localStorage.setItem('chordpad.prefs.v1', JSON.stringify({ joySize: 'M', joySide: 'right', fullscreen: false, ...(lib.midiLog ? { midiOutId: 'log' } : {}) }))
+  // MIDI_LOG=1: a fake MIDI output records every note the app plays, for checking the demo.
+  if (lib.midiLog) {
+    window.__sent = []
+    const out = { id: 'log', name: 'Log', send: (m, ts) => { if ((m[0] & 0xf0) === 0x90) window.__sent.push([ts ?? performance.now(), m[1]]) } }
+    navigator.requestMIDIAccess = async () => ({ outputs: new Map([['log', out]]), inputs: new Map() })
+  }
+}, { ...library, midiLog: !!process.env.MIDI_LOG })
 const page = await context.newPage()
 await page.goto(`${BASE}/?record`)
 const cdp = await context.newCDPSession(page)
@@ -83,8 +89,17 @@ const joy = await box('.joystick')
 
 // ---- timeline ----
 const log = []
+// Timing follows the app's own audio clock, like a player listening to the music:
+// the page's audio clock can run a little fast or slow against the computer's clock.
 let t0 = 0
-async function waitUntil(ms) { const d = t0 + ms - Date.now(); if (d > 0) await sleep(d) }
+const audioNow = () => page.evaluate(() => window.__engine.getContext().currentTime * 1000)
+async function waitUntil(ms) {
+  for (;;) {
+    const d = t0 + ms - await audioNow()
+    if (d <= 2) return
+    await sleep(d > 40 ? d - 25 : 1)
+  }
+}
 
 async function playChord(name, at) {
   const [padName, dir] = PLAY[name]
@@ -128,7 +143,8 @@ if (SONG.metronome) {
   await sleep(800)
 }
 
-t0 = Date.now() + 600
+t0 = (await audioNow()) + 600
+let started = false
 let ms = 0
 for (let si = 0; si < plan.length; si++) {
   const sec = plan[si]
@@ -139,8 +155,11 @@ for (let si = 0; si < plan.length; si++) {
     const beatMs = BEAT * (sec.slow ? 1 + (bi / bars.length) * 0.35 : 1)
     for (const name of bar) {
       // With Push timing the player taps during the bar before; the app brings the chord in early.
-      await playChord(name, ms - (sec.tapEarlyBeats ?? 0) * BEAT)
-      log.push({ section: sec.name, chord: name, lateMs: Date.now() - (t0 + ms) })
+      // The song's first chord is never early: with nothing playing yet it would start at once
+      // and move the whole beat. Later chords tapped early wait for their beat.
+      await playChord(name, ms - (started ? (sec.tapEarlyBeats ?? 0) : 0) * BEAT)
+      started = true
+      log.push({ section: sec.name, chord: name, lateMs: (await audioNow()) - (t0 + ms) })
       ms += (4 / bar.length) * beatMs
     }
     // During the section's last bar, tap the next section's tab.
@@ -149,7 +168,7 @@ for (let si = 0; si < plan.length; si++) {
       await waitUntil(ms - BEAT * 2)
       const begin = Date.now()
       await openSection(next.tab)
-      log.push({ section: sec.name, switch: `tab ${next.tab}`, tookMs: Date.now() - begin, spareMsBeforeNextChord: t0 + ms - Date.now() })
+      log.push({ section: sec.name, switch: `tab ${next.tab}`, tookMs: Date.now() - begin, spareMsBeforeNextChord: t0 + ms - (await audioNow()) })
     } else if (bi === bars.length - 1 && next) {
       await waitUntil(ms - BEAT * 2)
       await caption(`${next.name} (same tab: ${next.tab})`)
@@ -158,6 +177,9 @@ for (let si = 0; si < plan.length; si++) {
 }
 await sleep(4500) // let the last chord ring
 await caption('')
+const fills = await page.evaluate(() => [...(window.__engine?.fillHistory ?? [])]) // Auto's fill picks, in order
+const midi = process.env.MIDI_LOG ? await page.evaluate(() => window.__sent) : null
+if (midi) writeFileSync(`${OUT}/${SONG.out}-midi.json`, JSON.stringify({ t0: performance.timeOrigin, notes: midi }))
 const audio = await page.evaluate(() => window.__rec.stop())
 const audioEnd = Date.now()
 await cdp.send('Page.stopScreencast')
@@ -180,10 +202,13 @@ use.forEach((f, i) => {
 })
 list += `file 'f${String(use.length - 1).padStart(5, '0')}.jpg'\n`
 writeFileSync(`${TMP}/frames.txt`, list)
+// Loudness: raise the take so its peak sits at -1 dB (never past it, so nothing clips).
+const peak = Number(/max_volume: (-?[\d.]+) dB/.exec(spawnSync('ffmpeg', ['-i', `${TMP}/audio.webm`, '-af', 'volumedetect', '-vn', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)?.[1] ?? -7)
+const gainDb = Math.min(12, -1 - peak).toFixed(1)
 execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', `${TMP}/frames.txt`, '-i', `${TMP}/audio.webm`,
-  '-map', '0:v', '-map', '1:a', '-af', 'volume=6dB', '-vf', 'fps=30,scale=844:390', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23',
+  '-map', '0:v', '-map', '1:a', '-af', `volume=${gainDb}dB`, '-vf', 'fps=30,scale=844:390', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23',
   '-c:a', 'aac', '-b:a', '192k', '-shortest', `${OUT}/${SONG.out}.mp4`])
 console.log('frames', use.length, 'first frame t', Math.round(frames[0]?.t), 'audioStart', audioStart, 'audio s', ((audioEnd - audioStart) / 1000).toFixed(1))
-writeFileSync(`${OUT}/${SONG.out}-log.json`, JSON.stringify(log, null, 1))
+writeFileSync(`${OUT}/${SONG.out}-log.json`, JSON.stringify(fills.length ? { fills, log } : log, null, 1))
 console.log(JSON.stringify(log.filter((l) => l.switch || Math.abs(l.lateMs) > 40), null, 1))
 console.log('max chord lateness ms', Math.max(...log.filter((l) => l.chord).map((l) => l.lateMs)))

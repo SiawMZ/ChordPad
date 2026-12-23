@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock, type Fill, type Timing } from './audio/engine'
+import { beatsPerBar, fingerUp, heavy, releaseNote, loadPiano, morphChord, playChord, playNote, setLocalSound, setMetronomeClick, setMidiNoteMode, setMix, setSettings, stopAll, unlock, playMelody, type Fill, type Timing } from './audio/engine'
 import { goFullscreen } from './fullscreen'
 import { Knob } from './components/Knob'
 import { Metronome } from './components/Metronome'
@@ -10,7 +10,8 @@ import { ChordEditor } from './components/ChordEditor'
 import { Joystick } from './components/Joystick'
 import { KeyPicker } from './components/KeyPicker'
 import { KeyStrip } from './components/KeyStrip'
-import { SectionPanel } from './components/SectionPanel'
+import { MELODY_OCTAVE, SectionPanel } from './components/SectionPanel'
+import { parseJianpu } from './music/jianpu'
 import { SettingsPanel } from './components/SettingsPanel'
 import { SongsPanel } from './components/SongsPanel'
 import { StartScreen } from './components/StartScreen'
@@ -36,8 +37,8 @@ const SECTION_COLORS = ['#00c2ff', '#4d6bff', '#ffb300', '#ff3d8b', '#00e676', '
 const TIMING_LABEL: Record<Timing, string> = { free: 'Free', beat: 'Next beat', bar: 'Next bar', push: 'Push' }
 const TIMING_NEXT: Record<Timing, Timing> = { free: 'beat', beat: 'bar', bar: 'push', push: 'free' }
 // Fills need a waiting chord, so they show only when the timing isn't Free.
-const FILL_LABEL: Record<Fill, string> = { off: 'Off', walk: 'Bass walk', run: 'Run' }
-const FILL_NEXT: Record<Fill, Fill> = { off: 'walk', walk: 'run', run: 'off' }
+const FILL_LABEL: Record<Fill, string> = { off: 'Off', auto: 'Auto', walk: 'Bass walk', run: 'Run' }
+const FILL_NEXT: Record<Fill, Fill> = { off: 'auto', auto: 'walk', walk: 'run', run: 'off' }
 
 type Panel = null | 'songs' | 'new' | 'paste' | 'key' | 'settings' | 'section' | 'song' | 'sound' | 'keys' | { slot: number } | { dir: Direction }
 type Playing = { sectionId: string; slot: number; base: Chord; chord: Chord; name: string; bass: number; heavy?: boolean }
@@ -67,6 +68,8 @@ export default function App() {
   // Next-chord reminder: where the player is in the current section's chord order.
   // A chord waiting for its beat (Next beat / Next bar): its pad blinks until it starts.
   const [waitSlot, setWaitSlot] = useState<number | null>(null)
+  // A section's melody plays once, with the first chord after the section opens (or its tab is tapped again).
+  const melodyArmed = useRef<string | null>(null)
   const waitTimer = useRef<number | undefined>(undefined)
   const [cueState, setCueState] = useState<Cue & { sectionId: string }>({ sectionId: '', next: 0, now: null })
 
@@ -97,10 +100,12 @@ export default function App() {
     window.addEventListener('hashchange', check)
     return () => window.removeEventListener('hashchange', check)
   }, [])
+  // Opening a section (or the song) gets its melody ready for the first chord.
+  useEffect(() => { melodyArmed.current = sec.id }, [sec.id])
   // New choices are handed to the engine; they start on the next chord tap.
   useEffect(() => {
-    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone, timing: sec.timing ?? 'free', fill: sec.fill ?? 'off', scale: scalePcs(song.key) })
-  }, [sec.sound, sec.style, sec.pattern, sec.timing, sec.fill, song.attack, song.bpm, song.meter, song.padTone, song.key])
+    setSettings({ sound: sec.sound, style: sec.style, pattern: sec.pattern, attack: song.attack, bpm: song.bpm, meter: song.meter, padTone: song.padTone, timing: sec.timing ?? 'free', fill: sec.fill ?? 'off', scale: scalePcs(song.key), section: sec.id })
+  }, [sec.id, sec.sound, sec.style, sec.pattern, sec.timing, sec.fill, song.attack, song.bpm, song.meter, song.padTone, song.key])
 
   function updateSong(patch: Partial<Song> | ((s: Song) => Song)) {
     setLib((l) => ({
@@ -136,6 +141,9 @@ export default function App() {
     if (morph) morphChord(v)
     else {
       const delay = playChord(v)
+      // The section's melody starts with its first chord, on that chord's beat.
+      if (melodyArmed.current === sec.id && sec.melody) playMelody(parseJianpu(sec.melody, song.key, MELODY_OCTAVE).notes, delay)
+      melodyArmed.current = null
       window.clearTimeout(waitTimer.current)
       setWaitSlot(delay > 0.04 ? slot : null)
       if (delay > 0.04) waitTimer.current = window.setTimeout(() => setWaitSlot(null), delay * 1000)
@@ -206,7 +214,7 @@ export default function App() {
     if (!f || f.count === 0) fingerUp('pad') // MIDI notes end when the last finger lifts
   }
 
-  function stop() { stopAll(); setPlaying(null); setWaitSlot(null); lastVoicing.current = null; setArmed(null) }
+  function stop() { stopAll(); melodyArmed.current = sec.id; setPlaying(null); setWaitSlot(null); lastVoicing.current = null; setArmed(null) }
 
   function openSong(id: string) { stop(); setLib((l) => markPlayed(l, id)) }
   /** Add a new song, open it, and remember it as just played. */
@@ -270,7 +278,7 @@ export default function App() {
             {song.sections.map((s, i) => (
               <button key={s.id} role="tab" aria-selected={s.id === sec.id} className={`tab ${s.id === sec.id ? 'on' : ''} ${editing ? 'editable' : ''}`}
                 style={{ '--led': SECTION_COLORS[i % SECTION_COLORS.length] } as React.CSSProperties}
-                onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : s.id === sec.id ? setCue({ next: 0, now: null }) : openSection(s.id))}>
+                onPointerDown={() => (editing && s.id === sec.id ? setPanel('section') : s.id === sec.id ? (setCue({ next: 0, now: null }), melodyArmed.current = sec.id) : openSection(s.id))}>
                 <i className="led" aria-hidden="true" />{s.name}
               </button>
             ))}
@@ -441,6 +449,7 @@ export default function App() {
           joyMap={song.joyMap}
           onRename={(name) => updateSection({ name })}
           onOrder={(order) => updateSection({ order })}
+          onMelody={(melody) => updateSection({ melody })}
           onMove={(by) => updateSong((s) => {
             const sections = [...s.sections]
             const i = sections.findIndex((x) => x.id === s.sectionId)

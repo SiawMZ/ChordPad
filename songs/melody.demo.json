@@ -1,0 +1,171 @@
+{
+ "name": "恩典之路 intro melody",
+ "note": "Intro melody demo over the 恩典之路 intro and first verse chords (Ultimate Guitar tab 2498340). The melody is a sample line written for the demo, not the song's own melody.",
+ "out": "melody-demo",
+ "key": {
+  "tonic": 2,
+  "mode": "major"
+ },
+ "meter": "4/4",
+ "bpm": 72,
+ "metronome": false,
+ "pads": {
+  "D": {
+   "root": 2,
+   "quality": "maj"
+  },
+  "A": {
+   "root": 9,
+   "quality": "maj"
+  },
+  "Bm": {
+   "root": 11,
+   "quality": "m"
+  },
+  "G": {
+   "root": 7,
+   "quality": "maj"
+  },
+  "Em": {
+   "root": 4,
+   "quality": "m"
+  }
+ },
+ "joyMap": {
+  "up": "seventh",
+  "up-right": "maj7",
+  "right": "add9",
+  "down-right": "bass5",
+  "down": "sus4",
+  "down-left": "bass3",
+  "left": "flip",
+  "up-left": "dom7"
+ },
+ "sections": [
+  {
+   "name": "Intro",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "half",
+   "sound": "layer",
+   "timing": "free",
+   "melody": "4 6 1' - | 3' 2' 1' - | 5 7 2' 1'_ 7_ | 6 - - 7"
+  },
+  {
+   "name": "Verse",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "p15810",
+   "sound": "piano",
+   "timing": "free"
+  },
+  {
+   "name": "End",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "block",
+   "pattern": "flow",
+   "sound": "layer",
+   "timing": "free"
+  }
+ ],
+ "play": {
+  "D": [
+   "D"
+  ],
+  "A": [
+   "A"
+  ],
+  "Bm": [
+   "Bm"
+  ],
+  "G": [
+   "G"
+  ],
+  "Em": [
+   "Em"
+  ]
+ },
+ "parts": {
+  "intro": [
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A"
+   ]
+  ],
+  "verse": [
+   [
+    "D"
+   ],
+   [
+    "A"
+   ],
+   [
+    "Bm"
+   ],
+   [
+    "D"
+   ],
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A"
+   ]
+  ],
+  "end": [
+   [
+    "D"
+   ]
+  ]
+ },
+ "plan": [
+  {
+   "name": "Intro: chords tapped, melody plays by itself",
+   "tab": "Intro",
+   "part": "intro"
+  },
+  {
+   "name": "Verse: melody stops, you sing",
+   "tab": "Verse",
+   "part": "verse"
+  },
+  {
+   "name": "End",
+   "tab": "End",
+   "part": "end",
+   "slow": true
+  }
+ ]
+}

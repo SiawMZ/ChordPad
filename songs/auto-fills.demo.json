@@ -1,0 +1,185 @@
+{
+ "name": "恩典之路 auto fills",
+ "note": "Auto fills demo: the 恩典之路 chorus (chords from Ultimate Guitar tab 2498340) twice with Fill: Auto and Next bar timing; taps 1.5 beats early so each chord waits.",
+ "out": "auto-fills-demo",
+ "key": {
+  "tonic": 2,
+  "mode": "major"
+ },
+ "meter": "4/4",
+ "bpm": 72,
+ "metronome": false,
+ "pads": {
+  "D": {
+   "root": 2,
+   "quality": "maj"
+  },
+  "A": {
+   "root": 9,
+   "quality": "maj"
+  },
+  "Bm": {
+   "root": 11,
+   "quality": "m"
+  },
+  "G": {
+   "root": 7,
+   "quality": "maj"
+  },
+  "Em": {
+   "root": 4,
+   "quality": "m"
+  }
+ },
+ "joyMap": {
+  "up": "seventh",
+  "up-right": "maj7",
+  "right": "add9",
+  "down-right": "bass5",
+  "down": "sus4",
+  "down-left": "bass3",
+  "left": "flip",
+  "up-left": "dom7"
+ },
+ "sections": [
+  {
+   "name": "Chorus",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "sweep",
+   "sound": "piano",
+   "timing": "bar",
+   "fill": "auto"
+  },
+  {
+   "name": "Chorus+",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "arpeggio",
+   "pattern": "sweep",
+   "sound": "layer",
+   "timing": "bar",
+   "fill": "auto"
+  },
+  {
+   "name": "End",
+   "pads": [
+    "D",
+    "A",
+    "Bm",
+    "G",
+    "Em"
+   ],
+   "style": "block",
+   "pattern": "flow",
+   "sound": "layer",
+   "timing": "free"
+  }
+ ],
+ "play": {
+  "D": [
+   "D"
+  ],
+  "A": [
+   "A"
+  ],
+  "Bm": [
+   "Bm"
+  ],
+  "G": [
+   "G"
+  ],
+  "Em": [
+   "Em"
+  ]
+ },
+ "parts": {
+  "chorus": [
+   [
+    "D"
+   ],
+   [
+    "A"
+   ],
+   [
+    "Bm"
+   ],
+   [
+    "D"
+   ],
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "A"
+   ],
+   [
+    "D"
+   ],
+   [
+    "A"
+   ],
+   [
+    "Bm"
+   ],
+   [
+    "D"
+   ],
+   [
+    "G"
+   ],
+   [
+    "D"
+   ],
+   [
+    "Em"
+   ],
+   [
+    "G",
+    "A"
+   ]
+  ],
+  "end": [
+   [
+    "D"
+   ]
+  ]
+ },
+ "plan": [
+  {
+   "name": "Chorus · Fill: Auto",
+   "tab": "Chorus",
+   "part": "chorus",
+   "tapEarlyBeats": 1.5
+  },
+  {
+   "name": "Chorus again · Fill: Auto",
+   "tab": "Chorus+",
+   "part": "chorus",
+   "tapEarlyBeats": 1.5
+  },
+  {
+   "name": "End",
+   "tab": "End",
+   "part": "end",
+   "slow": true
+  }
+ ]
+}
