@@ -23,4 +23,17 @@ ok(JSON.stringify(pick.unknown) === '["x"]', 'an unreadable chord is reported')
 
 ok(hasLyrics('[D]啊') && !hasLyrics('D A Bm D'), 'tells lyrics from a plain chord list')
 ok(transposeLyrics('[D]晨[A/C#]光 [5]啊 [x]', D, 2) === '[E]晨[B/D#]光 [5]啊 [x]', 'transposing moves letter chords, keeps number chords and unknown text')
+
+// Chords on their own line above the words, as chord sheets print them.
+const segs = (t: string) => parseLyrics(t, D).lines.map((l) => l.map((x) => `${x.label}:${x.text}`).join('|'))
+// Lined up in columns (a Chinese character is two columns wide).
+ok(segs('D     A   Bm\n晨光初现，轻声祷告')[0] === 'D:晨光初|A:现，|Bm:轻声祷告', `a chord line above words, in columns (${segs('D     A   Bm\n晨光初现，轻声祷告')[0]})`)
+// Typed in a phone font: the chords run past the words, so they are squeezed to fit.
+const loose = segs('D             A       Bm          D\n晨光初现，轻声祷告慢慢走')[0]
+ok(loose.startsWith('D:晨') && loose.endsWith('D:走') && loose.split('|').length === 4, `chords spaced wider than the words still land in order, last on the last word (${loose})`)
+ok(segs('G  D\n\nEm   A\n心中有靠')[0] === 'G:|D:' && segs('G  D\n\nEm   A\n心中有靠')[1] === 'Em:心中|A:有靠', 'a chord line with no words is a line of chords only')
+ok(segs('   D   A\n我 要歌唱')[0] === ':我 |D:要歌|A:唱', `words before the first chord are a pickup (${segs('   D   A\n我 要歌唱')[0]})`)
+ok(parseLyrics('D  A  |  Bm\n晨光初现轻声', D).order.length === 3, 'bar lines in a chord line are skipped')
+ok(hasLyrics('D   A\n晨光初现') && !hasLyrics('D A Bm\nG D Em A') && !hasLyrics('D A Bm D'), 'a chord line above words counts as lyrics; chord-only lines do not')
+ok(transposeLyrics('D       A/C#  Bm\n晨光初现，轻声祷告', D, 1) === 'Eb      Bb/D  Cm\n晨光初现，轻声祷告', `transposing a chord line keeps each chord in its column (${JSON.stringify(transposeLyrics('D       A/C#  Bm\n晨光初现，轻声祷告', D, 1))})`)
 process.exit(failed ? 1 : 0)

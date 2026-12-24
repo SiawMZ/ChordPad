@@ -18,8 +18,8 @@ export function SectionPanel({ section, index, count, songKey, joyMap, onRename,
   onMove: (by: -1 | 1) => void; onDuplicate: () => void; onDelete: () => void; onClose: () => void
 }) {
   const [text, setText] = useState(() => section.lyrics ?? (section.order ?? []).map((c) => chordName(c, songKey)).join('  '))
-  // Either a plain list of chords, or lyrics with chords in brackets.
-  const withLyrics = hasLyrics(text)
+  // Either a plain list of chords, or lyrics with chords (above the words, or in brackets).
+  const withLyrics = hasLyrics(text, songKey)
   const read = withLyrics ? (() => { const l = parseLyrics(text, songKey); return { chords: l.order, unknown: l.unknown } })() : parseChordList(text, songKey)
   const order = collapseRepeats(read.chords)
   // Chords in the order that no pad can play, even with the joystick.
@@ -34,13 +34,13 @@ export function SectionPanel({ section, index, count, songKey, joyMap, onRename,
 
       <p className="label" style={{ marginTop: 12 }}>Chord order, or lyrics with chords</p>
       <textarea className="order-box" rows={withLyrics ? 6 : 3} value={text} aria-label="Chord order"
-        placeholder={'D  A/C#  Bm  D/A  G  D/F#  Em  A7\n\nor lyrics, one line each:\n[D]晨光初[A]现 [Bm]轻声祷[D]告'}
+        placeholder={'D  A/C#  Bm  D/A  G  D/F#  Em  A7\n\nor lyrics with the chords above:\nD        A      Bm       D\n晨光初现，轻声祷告'}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => onOrder(order.length ? order : undefined, withLyrics && order.length ? text.trim() : undefined)} />
+        onBlur={() => onOrder(order.length ? order : undefined, withLyrics && order.length ? text.replace(/^(\s*\n)+/, '').trimEnd() : undefined)} />
       <p className="muted small">
         {order.length ? `${order.length} chords${withLyrics ? ', with lyrics' : ''}. ` : 'Leave empty to hide the reminder. '}
         Letters (D A/C# Bm) or numbers (1 5/7 6m). A chord held for two bars only needs writing once.
-        {' '}For lyrics, put each chord in brackets where it changes, one line of the song per line; the screen then shows the words as you play.
+        {' '}For lyrics, paste them with each chord line above its words, as a chord sheet prints them (or put each chord in brackets: [D]晨光). The screen then shows the words as you play.
       </p>
       {read.unknown.length > 0 && <p className="small warn">Not read as chords: {read.unknown.slice(0, 8).join(' ')}</p>}
       {missing.length > 0 && <p className="small warn">No pad plays {missing.join(', ')}; the reminder will point to the closest pad.</p>}
